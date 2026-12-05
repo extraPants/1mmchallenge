@@ -27,13 +27,12 @@ export const load: PageServerLoad = async (event) => {
 		throw redirect(302, '/login');
 	}
 
-	const user = db.prepare('SELECT * FROM users WHERE id = ?').get(userId) as
+	const user = db.prepare('SELECT id, name, email, sport FROM users WHERE id = ?').get(userId) as
 		| {
 				id: string;
 				name: string;
 				email: string;
 				sport: string;
-				created_at: string;
 		  }
 		| undefined;
 
