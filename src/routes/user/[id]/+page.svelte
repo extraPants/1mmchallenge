@@ -10,6 +10,12 @@
 		const year = target.value;
 		goto(`/user/${data.user?.id}?year=${year}`);
 	}
+
+	function formatGoalDate(isoDate: string | null): string {
+		if (!isoDate) return '—';
+		const [year, month, day] = isoDate.split('-').map(Number);
+		return new Date(year, month - 1, day).toLocaleDateString();
+	}
 	
 	// Calculate monthly totals for the selected year
 	const monthlyData = $derived.by(() => {
@@ -146,67 +152,25 @@
 	const niceMaxWeekly = $derived(yAxisDataWeekly.niceWeeklyMax);
 	// Week names
 	const weekNames = ['W1', 'W2', 'W3', 'W4', 'W5', 'W6', 'W7', 'W8', 'W9', 'W10', 'W11', 'W12', 'W13', 'W14', 'W15', 'W16', 'W17', 'W18', 'W19', 'W20', 'W21', 'W22', 'W23', 'W24', 'W25', 'W26', 'W27', 'W28', 'W29', 'W30', 'W31', 'W32', 'W33', 'W34', 'W35', 'W36', 'W37', 'W38', 'W39', 'W40', 'W41', 'W42', 'W43', 'W44', 'W45', 'W46', 'W47', 'W48', 'W49', 'W50', 'W51', 'W52'];
-	// Calculate weekly and monthly averages only for completed weeks and months
-    // Get current calendar boundaries
-    const currentDate = new Date();
-    const currentYear = currentDate.getFullYear();
-    const currentMonth = currentDate.getMonth() + 1;
-    
-    // Calculate current week using your exact date logic
-    const startOfCurrentYear = new Date(currentYear, 0, 0);
-    const timeDiff = (currentDate.getTime() - startOfCurrentYear.getTime()) + ((startOfCurrentYear.getTimezoneOffset() - currentDate.getTimezoneOffset()) * 60 * 1000);
-    const currentDayOfYear = Math.floor(timeDiff / (1000 * 60 * 60 * 24));
-    const currentWeek = Math.min(Math.ceil(currentDayOfYear / 7), 52);
 
-    const monthlyStats = $derived.by(() => {
-        if (data.selectedYear < currentYear) {
-            // Past years: sum everything, divide by 12
-            const total = monthlyData.reduce((acc, curr) => acc + curr.meters, 0);
-            return { avg: Math.round(total / 12), count: 12 };
-        } else if (data.selectedYear === currentYear) {
-            // Current year: sum only fully completed months
-            const count = Math.max(1, currentMonth - 1); // Math.max prevents dividing by 0 in January
-            
-            if (currentMonth === 1) {
-                // If it's January, just return January's current average so it doesn't break
-                return { avg: monthlyData[0].meters, count: 1 };
-            }
-            
-            const total = monthlyData
-                .filter(m => m.month < currentMonth)
-                .reduce((acc, curr) => acc + curr.meters, 0);
-                
-            return { avg: Math.round(total / count), count };
-        }
-        return { avg: 0, count: 0 };
-    });
+	const bestMonth = $derived.by(() => {
+		const best = monthlyData.reduce((top, month) => (month.meters > top.meters ? month : top));
+		return best.meters > 0 ? best : null;
+	});
 
-    const weeklyStats = $derived.by(() => {
-        if (data.selectedYear < currentYear) {
-            // Past years: sum everything, divide by 52
-            const total = weeklyData.reduce((acc, curr) => acc + curr.meters, 0);
-            return { avg: Math.round(total / 52), count: 52 };
-        } else if (data.selectedYear === currentYear) {
-            // Current year: sum only fully completed weeks
-            const count = Math.max(1, currentWeek - 1); 
-            
-            if (currentWeek === 1) {
-                return { avg: weeklyData[0].meters, count: 1 };
-            }
-            
-            const total = weeklyData
-                .filter(w => w.week < currentWeek)
-                .reduce((acc, curr) => acc + curr.meters, 0);
-                
-            return { avg: Math.round(total / count), count };
-        }
-        return { avg: 0, count: 0 };
-    });
+	const bestWeek = $derived.by(() => {
+		const best = weeklyData.reduce((top, week) => (week.meters > top.meters ? week : top));
+		return best.meters > 0 ? best : null;
+	});
 
-    const completedWeeks = $derived(weeklyStats.count);
-    const completedMonths = $derived(monthlyStats.count);
-    const weeklyAverage = $derived(weeklyStats.avg);
-    const monthlyAverage = $derived(monthlyStats.avg);
+	function weekRange(year: number, week: number): string {
+		const start = new Date(year, 0, (week - 1) * 7 + 1);
+		const yearEnd = new Date(year, 11, 31);
+		const end = new Date(year, 0, week * 7);
+		const last = week === 52 || end > yearEnd ? yearEnd : end;
+		const fmt = (date: Date) => date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+		return `${fmt(start)}–${fmt(last)}`;
+	}
 </script>
 
 <div class="container">
@@ -229,37 +193,60 @@
 		
 		<div class="stats">
 			<div class="stat-card">
-				<div class="stat-label">Total Progress</div>
+				<div class="stat-label">Total Progress ({data.selectedYear} · {data.user.sport})</div>
 				<div class="stat-value">{data.totalMeters.toLocaleString()}m</div>
 				<div class="progress-bar-large">
-					<div class="progress-fill-large" style="width: {data.percentage}%"></div>
+					<div class="progress-fill-large" style="width: {data.barPercent}%"></div>
 					<span class="progress-text-large">{data.percentage.toFixed(1)}%</span>
 				</div>
 			</div>
 			<div class="stat-card">
-				<div class="stat-label">Estimated Completion</div>
-				<div class="stat-value">
-					{#if data.estimatedCompletion}
-						{new Date(data.estimatedCompletion).toLocaleDateString()}
-					{:else}
-						—
-					{/if}
+				<div class="stat-label">Pace ({data.selectedYear})</div>
+				<div class="estimate-list">
+					<div class="estimate-row">
+						<span>Year pace</span>
+						<span>{data.paces.year.toLocaleString()} m/day</span>
+					</div>
+					<div class="estimate-row">
+						<span>Last 7 days</span>
+						<span>{data.paces.week.toLocaleString()} m/7 day</span>
+					</div>
+					<div class="estimate-row">
+						<span>Last 30 days</span>
+						<span>{data.paces.month.toLocaleString()} m/30 day</span>
+					</div>
 				</div>
 			</div>
-
 			<div class="stat-card">
-				<div class="stat-label">Daily Average</div>
-				<div class="stat-value">{data.dailyAverage.toLocaleString()}m/day</div>
+				<div class="stat-label">Estimated Completion</div>
+				<div class="estimate-list">
+					<div class="estimate-row">
+						<span>Year pace</span>
+						<span>{data.finishedOn ? `Done ${formatGoalDate(data.finishedOn)}` : formatGoalDate(data.estimates.year)}</span>
+					</div>
+					<div class="estimate-row">
+						<span>Last 7 days</span>
+						<span>{data.finishedOn ? '—' : formatGoalDate(data.estimates.week)}</span>
+					</div>
+					<div class="estimate-row">
+						<span>Last 30 days</span>
+						<span>{data.finishedOn ? '—' : formatGoalDate(data.estimates.month)}</span>
+					</div>
+				</div>
 			</div>
 			<div class="stat-card">
-				<div class="stat-label">Weekly Average</div>
-				<div class="stat-label">Completed Weeks</div>
-				<div class="stat-value">{completedWeeks > 0 ? (weeklyAverage.toLocaleString()) : '—'}m/week</div>
+				<div class="stat-label">Best Month</div>
+				<div class="stat-value">{bestMonth ? monthNames[bestMonth.month - 1] : '—'}</div>
+				<div class="stat-detail">{bestMonth ? `${bestMonth.meters.toLocaleString()}m` : ''}</div>
 			</div>
 			<div class="stat-card">
-				<div class="stat-label">Monthly Average</div>
-				<div class="stat-label">Completed Months</div>
-				<div class="stat-value">{completedMonths > 0 ? (monthlyAverage.toLocaleString()) : '—'}m/month</div>
+				<div class="stat-label">Best Week</div>
+				<div class="stat-value">{bestWeek ? weekNames[bestWeek.week - 1] : '—'}</div>
+				<div class="stat-detail">
+					{#if bestWeek}
+						{weekRange(data.selectedYear, bestWeek.week)} · {bestWeek.meters.toLocaleString()}m
+					{/if}
+				</div>
 			</div>
 		</div>
 		
@@ -476,6 +463,38 @@
 		font-weight: 500;
 	}
 	
+	.estimate-list {
+		display: flex;
+		flex-direction: column;
+		gap: 0.85rem;
+		text-align: left;
+	}
+
+	.estimate-row {
+		display: flex;
+		justify-content: space-between;
+		align-items: baseline;
+		gap: 1.25rem;
+		font-size: 0.95rem;
+		color: #002868;
+	}
+
+	.estimate-row span:first-child {
+		color: #666;
+	}
+
+	.estimate-row span:last-child {
+		font-weight: 600;
+		white-space: nowrap;
+	}
+
+	.stat-detail {
+		margin-top: 0.35rem;
+		font-size: 0.95rem;
+		font-weight: 600;
+		color: #002868;
+	}
+
 	.stat-value {
 		font-size: 1.5rem;
 		font-weight: 700;
@@ -863,6 +882,19 @@
 		color: #ff6b6b;
 	}
 	
+	:global([data-theme='dark']) .estimate-row,
+	:global([data-theme='dark']) .estimate-row span:last-child {
+		color: #e0e8f5;
+	}
+
+	:global([data-theme='dark']) .estimate-row span:first-child {
+		color: #a8b8d8;
+	}
+
+	:global([data-theme='dark']) .stat-detail {
+		color: #e0e8f5;
+	}
+
 	:global([data-theme='dark']) .stat-value {
 		color: #e0e8f5;
 	}

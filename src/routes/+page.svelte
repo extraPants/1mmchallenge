@@ -11,6 +11,11 @@
 	function handleLogProgress() {
 		goto('/progress');
 	}
+
+	function formatDate(isoDate: string): string {
+		const [year, month, day] = isoDate.split('-').map(Number);
+		return new Date(year, month - 1, day).toLocaleDateString();
+	}
 </script>
 
 <div class="container">
@@ -31,7 +36,7 @@
 						<th>Progress</th>
 						<th>Total Meters</th>
 						<th>Daily Avg</th>
-						<th>Est. Completion</th>
+						<th>Completion</th>
 					</tr>
 				</thead>
 				<tbody>
@@ -42,15 +47,17 @@
 							<td class="sport">{user.sport}</td>
 							<td class="progress">
 								<div class="progress-bar">
-									<div class="progress-fill" style="width: {user.percentage}%"></div>
+									<div class="progress-fill" style="width: {user.barPercent}%"></div>
 									<span class="progress-text">{user.percentage.toFixed(1)}%</span>
 								</div>
 							</td>
 							<td class="meters">{user.totalMeters.toLocaleString()}m</td>
 							<td class="avg">{user.dailyAverage.toLocaleString()}m/day</td>
 							<td class="completion">
-								{#if user.estimatedCompletion}
-									{new Date(user.estimatedCompletion).toLocaleDateString()}
+								{#if user.finishedOn}
+									Done {formatDate(user.finishedOn)}
+								{:else if user.estimatedCompletion}
+									Est. {formatDate(user.estimatedCompletion)}
 								{:else}
 									—
 								{/if}
@@ -75,7 +82,7 @@
 					<div class="card-progress">
 						<div class="card-progress-label">Progress</div>
 						<div class="progress-bar">
-							<div class="progress-fill" style="width: {user.percentage}%"></div>
+							<div class="progress-fill" style="width: {user.barPercent}%"></div>
 							<span class="progress-text">{user.percentage.toFixed(1)}%</span>
 						</div>
 					</div>
@@ -89,10 +96,12 @@
 							<div class="card-stat-value">{user.dailyAverage.toLocaleString()}m/day</div>
 						</div>
 						<div class="card-stat">
-							<div class="card-stat-label">Est. Completion</div>
+							<div class="card-stat-label">Completion</div>
 							<div class="card-stat-value">
-								{#if user.estimatedCompletion}
-									{new Date(user.estimatedCompletion).toLocaleDateString()}
+								{#if user.finishedOn}
+									Done {formatDate(user.finishedOn)}
+								{:else if user.estimatedCompletion}
+									Est. {formatDate(user.estimatedCompletion)}
 								{:else}
 									—
 								{/if}

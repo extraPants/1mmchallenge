@@ -1,5 +1,7 @@
 import type { PageServerLoad } from './$types';
 import db from '$lib/db';
+import { getEasternDate } from '$lib/timezone';
+import { GOAL_METERS, addIsoDays, estimateCompletion, goalReachedOn, yearPace } from '$lib/goal';
 
 export const load: PageServerLoad = async (event) => {
 	const userId = event.params.id;
@@ -12,8 +14,12 @@ export const load: PageServerLoad = async (event) => {
 			entries: [],
 			totalMeters: 0,
 			percentage: 0,
+			barPercent: 0,
 			dailyAverage: 0,
+			finishedOn: null,
 			estimatedCompletion: null,
+			paces: { year: 0, week: 0, month: 0 },
+			estimates: { year: null, week: null, month: null },
 			selectedYear,
 			availableYears: []
 		};
@@ -35,8 +41,12 @@ export const load: PageServerLoad = async (event) => {
 			entries: [],
 			totalMeters: 0,
 			percentage: 0,
+			barPercent: 0,
 			dailyAverage: 0,
+			finishedOn: null,
 			estimatedCompletion: null,
+			paces: { year: 0, week: 0, month: 0 },
+			estimates: { year: null, week: null, month: null },
 			selectedYear,
 			availableYears: []
 		};
@@ -72,45 +82,51 @@ export const load: PageServerLoad = async (event) => {
 		.get(userId, String(selectedYear)) as { total: number | null };
 
 	const totalMeters = progress.total || 0;
-	const percentage = (totalMeters / 1000000) * 100;
+	const percentage = (totalMeters / GOAL_METERS) * 100;
 
-	// Calculate daily average for selected year
-	const stats = db
+	const ordered = db
 		.prepare(
-			"SELECT COUNT(*) as count, MIN(entry_date) as first_date, MAX(entry_date) as last_date FROM progress_entries WHERE user_id = ? AND strftime('%Y', entry_date) = ?"
+			`SELECT entry_date, meters FROM progress_entries
+			 WHERE user_id = ? AND strftime('%Y', entry_date) = ?
+			 ORDER BY entry_date ASC, entry_timestamp ASC, id ASC`
 		)
-		.get(userId, String(selectedYear)) as {
-		count: number;
-		first_date: string | null;
-		last_date: string | null;
-	};
+		.all(userId, String(selectedYear)) as Array<{ entry_date: string; meters: number }>;
 
-	let dailyAverage = 0;
-	if (stats.count > 0 && stats.first_date && stats.last_date) {
-		const firstDate = new Date(stats.first_date);
-		const lastDate = new Date(stats.last_date);
-		const daysDiff =
-			Math.max(1, Math.ceil((lastDate.getTime() - firstDate.getTime()) / (1000 * 60 * 60 * 24)) + 1);
-		dailyAverage = totalMeters / daysDiff;
-	}
-
-	// Calculate estimated completion date
-	let estimatedCompletion: string | null = null;
-	if (dailyAverage > 0) {
-		const remainingMeters = 1000000 - totalMeters;
-		const daysRemaining = Math.ceil(remainingMeters / dailyAverage);
-		const completionDate = new Date();
-		completionDate.setDate(completionDate.getDate() + daysRemaining);
-		estimatedCompletion = completionDate.toISOString().split('T')[0];
-	}
+	const dailyAverage =
+		ordered.length > 0
+			? yearPace(totalMeters, ordered[0].entry_date, ordered[ordered.length - 1].entry_date)
+			: 0;
+	const finishedOn = goalReachedOn(ordered);
+	const today = getEasternDate();
+	const currentYear = Number(today.slice(0, 4));
+	const windowEnd = selectedYear === currentYear ? today : `${selectedYear}-12-31`;
+	const windowTotal = (start: string) =>
+		ordered
+			.filter((entry) => entry.entry_date >= start && entry.entry_date <= windowEnd)
+			.reduce((sum, entry) => sum + entry.meters, 0);
+	const weekPace = windowTotal(addIsoDays(windowEnd, -6)) / 7;
+	const monthPace = windowTotal(addIsoDays(windowEnd, -29)) / 30;
+	const canEstimate = !finishedOn && selectedYear === currentYear;
 
 	return {
 		user,
 		entries,
 		totalMeters,
-		percentage: Math.min(100, percentage),
+		percentage,
+		barPercent: Math.min(100, percentage),
 		dailyAverage: Math.round(dailyAverage),
-		estimatedCompletion,
+		finishedOn,
+		estimatedCompletion: canEstimate ? estimateCompletion(totalMeters, dailyAverage, today) : null,
+		paces: {
+			year: Math.round(dailyAverage),
+			week: Math.round(weekPace),
+			month: Math.round(monthPace)
+		},
+		estimates: {
+			year: canEstimate ? estimateCompletion(totalMeters, dailyAverage, today) : null,
+			week: canEstimate ? estimateCompletion(totalMeters, weekPace, today) : null,
+			month: canEstimate ? estimateCompletion(totalMeters, monthPace, today) : null
+		},
 		selectedYear,
 		availableYears
 	};

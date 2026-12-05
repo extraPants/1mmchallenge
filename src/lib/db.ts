@@ -1,8 +1,9 @@
 import Database from 'better-sqlite3';
 import { dev } from '$app/environment';
+import { env } from '$env/dynamic/private';
 import { normalizeEmail } from './email';
 
-const db = new Database(dev ? 'dev.db' : 'prod.db');
+const db = new Database(env.DATABASE_PATH || (dev ? 'dev.db' : 'prod.db'));
 
 // Initialize database schema
 db.exec(`

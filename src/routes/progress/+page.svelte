@@ -293,7 +293,7 @@
 			<div class="stat-label">Total Progress ({data.currentYear} · {data.user.sport})</div>
 			<div class="stat-value">{data.totalMeters.toLocaleString()}m</div>
 			<div class="progress-bar-large">
-				<div class="progress-fill-large" style="width: {data.percentage}%"></div>
+				<div class="progress-fill-large" style="width: {data.barPercent}%"></div>
 				<span class="progress-text-large">{data.percentage.toFixed(1)}%</span>
 			</div>
 		</div>
@@ -302,13 +302,16 @@
 			<div class="stat-label">Pace ({data.currentYear})</div>
 			<div class="estimate-list">
 				<div class="estimate-row">
-					<span>{data.paces.year.toLocaleString()}m/day</span>
+					<span>Year pace</span>
+					<span>{data.paces.year.toLocaleString()} m/day</span>
 				</div>
 				<div class="estimate-row">
-					<span>{data.paces.week.toLocaleString()}m/7 day pace</span>
+					<span>Last 7 days</span>
+					<span>{data.paces.week.toLocaleString()} m/7 day</span>
 				</div>
 				<div class="estimate-row">
-					<span>{data.paces.month.toLocaleString()}m/30 day pace</span>
+					<span>Last 30 days</span>
+					<span>{data.paces.month.toLocaleString()} m/30 day</span>
 				</div>
 			</div>
 		</div>
@@ -672,15 +675,20 @@
 	.estimate-list {
 		display: flex;
 		flex-direction: column;
-		gap: 0.5rem;
+		gap: 0.85rem;
 	}
 
 	.estimate-row {
 		display: flex;
 		justify-content: space-between;
-		gap: 1rem;
+		align-items: baseline;
+		gap: 1.25rem;
 		font-size: 0.95rem;
 		color: #002868;
+	}
+
+	.estimate-row span:last-child {
+		white-space: nowrap;
 	}
 
 	.estimate-row span:first-child:not(:only-child) {
