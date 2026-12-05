@@ -4,23 +4,29 @@ import db from '$lib/db';
 import { lucia } from '$lib/lucia';
 import bcrypt from 'bcryptjs';
 import { generateId } from 'lucia';
+import { normalizeEmail } from '$lib/email';
+import { clientAddress, rateLimit } from '$lib/rate-limit';
 
 export const POST: RequestHandler = async (event) => {
 	try {
 		const { name, email, password, sport } = await event.request.json();
+		const normalizedEmail = typeof email === 'string' ? normalizeEmail(email) : null;
 
-		if (!name || !email || !password || !sport) {
+		if (!name || !normalizedEmail || !password || !sport) {
 			return json({ error: 'Missing required fields' }, { status: 400 });
 		}
 
-		if (password.length < 6) {
+		if (typeof password !== 'string' || password.length < 6 || password.length > 128) {
 			return json({ error: 'Password must be at least 6 characters' }, { status: 400 });
 		}
 
-		// Check if user already exists
-		const existing = db.prepare('SELECT id FROM users WHERE email = ?').get(email) as
-			| { id: string }
-			| undefined;
+		if (!rateLimit(`signup:ip:${clientAddress(event)}`, 5, 60 * 60 * 1000)) {
+			return json({ error: 'Too many attempts. Try again later.' }, { status: 429 });
+		}
+
+		const existing = db
+			.prepare('SELECT id FROM users WHERE email = ? COLLATE NOCASE')
+			.get(normalizedEmail) as { id: string } | undefined;
 
 		if (existing) {
 			return json({ error: 'Email already registered' }, { status: 400 });
@@ -36,7 +42,7 @@ export const POST: RequestHandler = async (event) => {
 		db.prepare('INSERT INTO users (id, name, email, sport, password_hash) VALUES (?, ?, ?, ?, ?)').run(
 			userId,
 			name,
-			email,
+			normalizedEmail,
 			sport,
 			passwordHash
 		);

@@ -3,34 +3,37 @@ import type { RequestHandler } from './$types';
 import db from '$lib/db';
 import { lucia } from '$lib/lucia';
 import bcrypt from 'bcryptjs';
+import { normalizeEmail } from '$lib/email';
+import { clientAddress, rateLimit } from '$lib/rate-limit';
+
+const INVALID = { error: 'Invalid email or password' };
+const DUMMY_HASH = '$2b$10$suwnIgFfWkB/0Czl5rU5MuTt3JET4YZpUxItuVcli/ghpGplmWjEu';
+const WINDOW_MS = 15 * 60 * 1000;
 
 export const POST: RequestHandler = async (event) => {
 	try {
 		const { email, password } = await event.request.json();
+		const normalizedEmail = typeof email === 'string' ? normalizeEmail(email) : null;
 
-		if (!email || !password) {
+		if (!normalizedEmail || typeof password !== 'string' || !password || password.length > 128) {
 			return json({ error: 'Missing email or password' }, { status: 400 });
 		}
 
-		// Find user by email
+		const ip = clientAddress(event);
+		if (
+			!rateLimit(`login:ip:${ip}`, 20, WINDOW_MS) ||
+			!rateLimit(`login:email:${normalizedEmail}`, 10, WINDOW_MS)
+		) {
+			return json({ error: 'Too many attempts. Try again later.' }, { status: 429 });
+		}
+
 		const user = db
-			.prepare('SELECT id, password_hash FROM users WHERE email = ?')
-			.get(email) as { id: string; password_hash: string | null } | undefined;
+			.prepare('SELECT id, password_hash FROM users WHERE email = ? COLLATE NOCASE')
+			.get(normalizedEmail) as { id: string; password_hash: string | null } | undefined;
 
-		if (!user) {
-			return json({ error: 'Invalid email or password' }, { status: 401 });
-		}
-
-		// Check if user has a password (for existing users without passwords)
-		if (!user.password_hash) {
-			return json({ error: 'Please sign up with a password first' }, { status: 401 });
-		}
-
-		// Verify password
-		const isValid = await bcrypt.compare(password, user.password_hash);
-
-		if (!isValid) {
-			return json({ error: 'Invalid email or password' }, { status: 401 });
+		const isValid = await bcrypt.compare(password, user?.password_hash || DUMMY_HASH);
+		if (!user?.password_hash || !isValid) {
+			return json(INVALID, { status: 401 });
 		}
 
 		// Create session with Lucia

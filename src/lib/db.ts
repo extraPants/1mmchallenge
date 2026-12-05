@@ -1,5 +1,6 @@
 import Database from 'better-sqlite3';
 import { dev } from '$app/environment';
+import { normalizeEmail } from './email';
 
 const db = new Database(dev ? 'dev.db' : 'prod.db');
 
@@ -37,6 +38,22 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_progress_user_id ON progress_entries(user_id);
   CREATE INDEX IF NOT EXISTS idx_progress_entry_date ON progress_entries(entry_date);
 `);
+
+const storedEmails = db.prepare('SELECT id, email FROM users').all() as Array<{
+	id: string;
+	email: string;
+}>;
+const emailTaken = db.prepare('SELECT id FROM users WHERE email = ? COLLATE NOCASE AND id != ?');
+const setEmail = db.prepare('UPDATE users SET email = ? WHERE id = ?');
+for (const user of storedEmails) {
+	const normalized = normalizeEmail(user.email);
+	if (!normalized || normalized === user.email) continue;
+	if (emailTaken.get(normalized, user.id)) {
+		console.warn(`Leaving mixed-case email in place; lowercase form already exists: ${user.email}`);
+		continue;
+	}
+	setEmail.run(normalized, user.id);
+}
 
 // Add password_hash column to existing databases if it doesn't exist
 try {

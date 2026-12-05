@@ -1,9 +1,14 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	
 	let email = $state('');
 	let password = $state('');
-	let error = $state('');
+	let error = $state(
+		page.url.searchParams.get('error')
+			? 'Google sign-in could not be completed. Use a verified Google email that is not linked to a different account.'
+			: ''
+	);
 	let loading = $state(false);
 	
 	async function handleSubmit() {

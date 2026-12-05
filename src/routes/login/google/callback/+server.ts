@@ -4,12 +4,16 @@ import { createGoogleAuth } from '$lib/auth-google';
 import { lucia } from '$lib/lucia';
 import db from '$lib/db';
 import { generateId } from 'lucia';
+import { normalizeEmail } from '$lib/email';
 
 export const GET: RequestHandler = async (event) => {
 	const code = event.url.searchParams.get('code');
 	const state = event.url.searchParams.get('state');
 	const storedState = event.cookies.get('google_oauth_state') ?? null;
 	const storedCodeVerifier = event.cookies.get('google_oauth_code_verifier') ?? null;
+
+	event.cookies.delete('google_oauth_state', { path: '/' });
+	event.cookies.delete('google_oauth_code_verifier', { path: '/' });
 
 	if (!code || !state || !storedState || state !== storedState || !storedCodeVerifier) {
 		throw redirect(302, '/login?error=invalid_request');
@@ -32,10 +36,16 @@ export const GET: RequestHandler = async (event) => {
 		
 		const googleUser = await googleUserResponse.json() as {
 			sub: string;
-			name: string;
-			email: string;
-			picture?: string;
+			name?: string;
+			email?: string;
+			email_verified?: boolean;
 		};
+		const email = googleUser.email ? normalizeEmail(googleUser.email) : null;
+
+		// Unverified Google emails must not create or take over a local account.
+		if (!googleUser.sub || !email || googleUser.email_verified !== true) {
+			throw redirect(302, '/login?error=google');
+		}
 
 		// Check if user exists by Google ID
 		const existingUser = db
@@ -57,8 +67,8 @@ export const GET: RequestHandler = async (event) => {
 		} else {
 			// Check if user exists by email
 			const existingByEmail = db
-				.prepare('SELECT * FROM users WHERE email = ?')
-				.get(googleUser.email) as
+				.prepare('SELECT * FROM users WHERE email = ? COLLATE NOCASE')
+				.get(email) as
 				| {
 						id: string;
 						name: string;
@@ -69,15 +79,16 @@ export const GET: RequestHandler = async (event) => {
 				| undefined;
 
 			if (existingByEmail) {
-				// Update existing user with Google ID
+				if (existingByEmail.google_id && existingByEmail.google_id !== googleUser.sub) {
+					throw redirect(302, '/login?error=google');
+				}
 				db.prepare('UPDATE users SET google_id = ? WHERE id = ?').run(googleUser.sub, existingByEmail.id);
 				userId = existingByEmail.id;
 			} else {
-				// Create new user - redirect to profile completion to select sport
 				userId = generateId(15);
 				db.prepare(
 					'INSERT INTO users (id, name, email, sport, google_id) VALUES (?, ?, ?, ?, ?)'
-				).run(userId, googleUser.name, googleUser.email, 'Other', googleUser.sub);
+				).run(userId, googleUser.name || email, email, 'Other', googleUser.sub);
 			}
 		}
 
@@ -87,13 +98,6 @@ export const GET: RequestHandler = async (event) => {
 		event.cookies.set(sessionCookie.name, sessionCookie.value, {
 			path: '.',
 			...sessionCookie.attributes
-		});
-
-		event.cookies.delete('google_oauth_state', {
-			path: '/'
-		});
-		event.cookies.delete('google_oauth_code_verifier', {
-			path: '/'
 		});
 
 		// Check if user needs to complete profile (new user or sport is 'Other')
@@ -112,3 +116,4 @@ export const GET: RequestHandler = async (event) => {
 		throw redirect(302, '/login?error=server_error');
 	}
 };
+
