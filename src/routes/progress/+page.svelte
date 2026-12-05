@@ -26,6 +26,12 @@
 	let editUnit = $state<'meters' | 'miles'>('meters');
 	let deleteConfirm = $state<number | null>(null);
 	let sport = $state(data.user?.sport || 'Other');
+
+	function formatEstimate(isoDate: string | null): string {
+		if (!isoDate) return '—';
+		const [year, month, day] = isoDate.split('-').map(Number);
+		return new Date(year, month - 1, day).toLocaleDateString();
+	}
 	
 	function handleMetersInput() {
 		if (meters) {
@@ -284,7 +290,7 @@
     
 	<div class="stats">
 		<div class="stat-card">
-			<div class="stat-label">Total Progress</div>
+			<div class="stat-label">Total Progress ({data.currentYear} · {data.user.sport})</div>
 			<div class="stat-value">{data.totalMeters.toLocaleString()}m</div>
 			<div class="progress-bar-large">
 				<div class="progress-fill-large" style="width: {data.percentage}%"></div>
@@ -293,18 +299,35 @@
 		</div>
 		
 		<div class="stat-card">
-			<div class="stat-label">Daily Average</div>
-			<div class="stat-value">{data.dailyAverage.toLocaleString()}m/day</div>
+			<div class="stat-label">Pace ({data.currentYear})</div>
+			<div class="estimate-list">
+				<div class="estimate-row">
+					<span>{data.paces.year.toLocaleString()}m/day</span>
+				</div>
+				<div class="estimate-row">
+					<span>{data.paces.week.toLocaleString()}m/7 day pace</span>
+				</div>
+				<div class="estimate-row">
+					<span>{data.paces.month.toLocaleString()}m/30 day pace</span>
+				</div>
+			</div>
 		</div>
 		
 		<div class="stat-card">
 			<div class="stat-label">Estimated Completion</div>
-			<div class="stat-value">
-				{#if data.estimatedCompletion}
-					{new Date(data.estimatedCompletion).toLocaleDateString()}
-				{:else}
-					—
-				{/if}
+			<div class="estimate-list">
+				<div class="estimate-row">
+					<span>Year pace</span>
+					<span>{formatEstimate(data.estimates.year)}</span>
+				</div>
+				<div class="estimate-row">
+					<span>Last 7 days</span>
+					<span>{formatEstimate(data.estimates.week)}</span>
+				</div>
+				<div class="estimate-row">
+					<span>Last 30 days</span>
+					<span>{formatEstimate(data.estimates.month)}</span>
+				</div>
 			</div>
 		</div>
 	</div>
@@ -644,6 +667,28 @@
 		font-weight: 600;
 		color: #002868;
 		margin-bottom: 1rem;
+	}
+
+	.estimate-list {
+		display: flex;
+		flex-direction: column;
+		gap: 0.5rem;
+	}
+
+	.estimate-row {
+		display: flex;
+		justify-content: space-between;
+		gap: 1rem;
+		font-size: 0.95rem;
+		color: #002868;
+	}
+
+	.estimate-row span:first-child:not(:only-child) {
+		color: #666;
+	}
+
+	.estimate-row span:last-child {
+		font-weight: 600;
 	}
 	
 	.progress-bar-large {
@@ -1047,6 +1092,15 @@
 	
 	:global([data-theme='dark']) .stat-value {
 		color: #e0e8f5;
+	}
+
+	:global([data-theme='dark']) .estimate-row,
+	:global([data-theme='dark']) .estimate-row span:last-child {
+		color: #e0e8f5;
+	}
+
+	:global([data-theme='dark']) .estimate-row span:first-child:not(:only-child) {
+		color: #a8b8d8;
 	}
 	
 	:global([data-theme='dark']) .progress-bar-large {
