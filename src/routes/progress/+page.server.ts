@@ -113,7 +113,8 @@ export const load: PageServerLoad = async (event) => {
 		user,
 		entries,
 		totalMeters,
-		percentage: Math.min(100, percentage),
+		percentage,
+		barPercent: Math.min(100, percentage),
 		currentYear,
 		paces: {
 			year: Math.round(dailyAverage),
