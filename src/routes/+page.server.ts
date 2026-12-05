@@ -7,12 +7,10 @@ import { GOAL_METERS, estimateCompletion, goalReachedOn, yearPace } from '$lib/g
 export const load: PageServerLoad = async (event) => {
 	const userId = await getUserId(event);
 	
-	const users = db.prepare('SELECT * FROM users ORDER BY name').all() as Array<{
+	const users = db.prepare('SELECT id, name, sport FROM users ORDER BY name').all() as Array<{
 		id: string;
 		name: string;
-		email: string;
 		sport: string;
-		created_at: string;
 	}>;
 
 	const currentYear = new Date().getFullYear();

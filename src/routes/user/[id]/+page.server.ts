@@ -25,13 +25,11 @@ export const load: PageServerLoad = async (event) => {
 		};
 	}
 
-	const user = db.prepare('SELECT * FROM users WHERE id = ?').get(userId) as
+	const user = db.prepare('SELECT id, name, sport FROM users WHERE id = ?').get(userId) as
 		| {
 				id: string;
 				name: string;
-				email: string;
 				sport: string;
-				created_at: string;
 		  }
 		| undefined;
 

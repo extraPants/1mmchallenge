@@ -18,8 +18,7 @@ export const lucia = new Lucia(adapter, {
 		return {
 			name: attributes.name,
 			email: attributes.email,
-			sport: attributes.sport,
-			googleId: attributes.google_id
+			sport: attributes.sport
 		};
 	}
 });
