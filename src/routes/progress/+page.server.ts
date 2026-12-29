@@ -38,9 +38,9 @@ export const load: PageServerLoad = async (event) => {
 
 	const entries = db
 		.prepare(
-			'SELECT * FROM progress_entries WHERE user_id = ? ORDER BY entry_timestamp DESC, created_at DESC LIMIT 50'
+			"SELECT * FROM progress_entries WHERE user_id = ? AND strftime('%Y', entry_date) = ? ORDER BY entry_timestamp DESC, created_at DESC"
 		)
-		.all(userId) as Array<{
+		.all(userId, String(currentYear)) as Array<{
 		id: number;
 		user_id: string;
 		meters: number;
@@ -52,7 +52,7 @@ export const load: PageServerLoad = async (event) => {
 
 	const insights = loadAthleteInsights(user, currentYear, today);
 	const goals = getBodyweightGoals(userId, currentYear);
-	const bodyweightEntries = getBodyweightEntries(userId, { limit: 50 });
+	const bodyweightEntries = getBodyweightEntries(userId, { year: currentYear });
 	const viewer = getViewer(userId);
 
 	return {

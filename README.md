@@ -26,7 +26,7 @@ A SvelteKit web application for tracking progress towards a 1 million meter chal
 - **Multiple Entries Per Day**: Log multiple workouts in a single day
 - **Timestamps**: All entries include date and time (Eastern Time)
 - **Edit & Delete**: Users can edit or delete their own entries
-- **Recent Entries**: View your 50 most recent entries with full details
+- **Recent Entries**: `/progress` shows the 5 most recent current-year meter and bodyweight entries, then **Show all** expands to every matching entry for the year
 - **Optional Bodyweight Challenges**: Independently opt in to pull-ups, push-ups, body squats, and/or burpees for the current year, then log reps the same way
 
 ### Bodyweight Tiers
