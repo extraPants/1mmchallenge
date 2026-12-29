@@ -35,10 +35,11 @@
 		<p>
 			<strong>+ Log Activity</strong> opens one card for meters and opted-in bodyweight reps.
 			Thumb-friendly activity pills, a one-tap <strong>Daily goal</strong> chip, and
-			<strong>+5</strong> / <strong>+10</strong> / <strong>+15</strong> keep logging quick. Date and
-			time stay collapsed as <strong>Today · Now</strong> until you need to change them. Recent
-			Activity is filterable, starts with the latest few entries, and Show all opens every matching
-			entry for the year.
+			<strong>+5</strong> / <strong>+10</strong> / <strong>+15</strong> keep logging quick. If you
+			opted into Pull-ups, Push-ups, and Body squats, a <strong>5/10/15 Bundle</strong> pill logs one
+			set of 5 pull-ups, 10 push-ups, and 15 body squats together. Date and time stay collapsed as
+			<strong>Today · Now</strong> until you need to change them. Recent Activity is filterable,
+			starts with the latest few entries, and Show all opens every matching entry for the year.
 		</p>
 	</section>
 

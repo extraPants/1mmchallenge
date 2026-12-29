@@ -21,6 +21,8 @@ export type BodyweightEntry = {
 	entry_time: string | null;
 	entry_timestamp: string | null;
 	created_at: string;
+	bundle_id: string | null;
+	bundle_sets: number | null;
 };
 
 export function getMeterEntriesForYear(userId: string, year: number): Array<{ entry_date: string; meters: number }> {

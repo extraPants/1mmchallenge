@@ -106,3 +106,100 @@ export function dailyGoalForGoal(
 ): number {
 	return Math.max(1, Math.round(dailyTargetForGoal(goal, year)));
 }
+
+export const BUNDLE_ACTIVITIES = ['pullups', 'pushups', 'squats'] as const;
+export type BundleActivity = (typeof BUNDLE_ACTIVITIES)[number];
+
+export const BUNDLE_SET_REPS: Record<BundleActivity, number> = {
+	pullups: 5,
+	pushups: 10,
+	squats: 15
+};
+
+export const MAX_BUNDLE_SETS = 999;
+
+export function canLogBundle(goals: Array<{ activity: string }>): boolean {
+	return BUNDLE_ACTIVITIES.every((activity) => goals.some((goal) => goal.activity === activity));
+}
+
+export function isBundleSetCount(value: number): boolean {
+	return Number.isInteger(value) && value >= 1 && value <= MAX_BUNDLE_SETS;
+}
+
+export function bundleRepsForSets(sets: number): Record<BundleActivity, number> {
+	return {
+		pullups: BUNDLE_SET_REPS.pullups * sets,
+		pushups: BUNDLE_SET_REPS.pushups * sets,
+		squats: BUNDLE_SET_REPS.squats * sets
+	};
+}
+
+export function formatBundleBreakdown(sets: number): string {
+	const reps = bundleRepsForSets(sets);
+	const setWord = sets === 1 ? 'set' : 'sets';
+	return `${sets} ${setWord} = ${reps.pullups} pull-ups · ${reps.pushups} push-ups · ${reps.squats} body squats`;
+}
+
+export function formatBundleRecentLabel(sets: number): string {
+	const reps = bundleRepsForSets(sets);
+	const setWord = sets === 1 ? 'set' : 'sets';
+	return `${sets} × 5/10/15 ${setWord} · ${reps.pullups} pull-ups, ${reps.pushups} push-ups, ${reps.squats} squats`;
+}
+
+export type BundleAwareEntry = {
+	id: number;
+	activity: BodyweightActivity;
+	reps: number;
+	bundle_id?: string | null;
+	bundle_sets?: number | null;
+};
+
+export type GroupedBodyweightRecent<T extends BundleAwareEntry> =
+	| { kind: 'single'; entry: T }
+	| { kind: 'bundle'; bundleId: string; sets: number; entries: T[]; representative: T };
+
+function inferBundleSets(entries: BundleAwareEntry[]): number {
+	const stored = entries.find((entry) => entry.bundle_sets && entry.bundle_sets > 0)?.bundle_sets;
+	if (stored) return stored;
+	const pullups = entries.find((entry) => entry.activity === 'pullups');
+	if (pullups && pullups.reps % BUNDLE_SET_REPS.pullups === 0) {
+		return pullups.reps / BUNDLE_SET_REPS.pullups;
+	}
+	return 1;
+}
+
+export function groupBodyweightEntriesForRecent<T extends BundleAwareEntry>(
+	entries: T[],
+	groupBundles: boolean
+): Array<GroupedBodyweightRecent<T>> {
+	if (!groupBundles) {
+		return entries.map((entry) => ({ kind: 'single', entry }));
+	}
+
+	const grouped: Array<GroupedBodyweightRecent<T>> = [];
+	const seen = new Set<string>();
+
+	for (const entry of entries) {
+		const bundleId = entry.bundle_id?.trim();
+		if (!bundleId) {
+			grouped.push({ kind: 'single', entry });
+			continue;
+		}
+		if (seen.has(bundleId)) continue;
+		seen.add(bundleId);
+		const members = entries.filter((candidate) => candidate.bundle_id === bundleId);
+		if (members.length < 2) {
+			grouped.push({ kind: 'single', entry });
+			continue;
+		}
+		grouped.push({
+			kind: 'bundle',
+			bundleId,
+			sets: inferBundleSets(members),
+			entries: members,
+			representative: members[0]
+		});
+	}
+
+	return grouped;
+}

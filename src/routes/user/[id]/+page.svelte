@@ -5,7 +5,12 @@
 	import CompactSummary from '$lib/components/CompactSummary.svelte';
 	import GroupBests from '$lib/components/GroupBests.svelte';
 	import ProgressChart from '$lib/components/ProgressChart.svelte';
-	import { activityLabel, type BodyweightActivity } from '$lib/bodyweight';
+	import {
+		activityLabel,
+		formatBundleRecentLabel,
+		groupBodyweightEntriesForRecent,
+		type BodyweightActivity
+	} from '$lib/bodyweight';
 
 	let { data }: { data: PageData } = $props();
 
@@ -47,16 +52,35 @@
 			entry_timestamp: entry.entry_timestamp,
 			created_at: entry.created_at
 		}));
-		const bodyItems = data.bodyweightEntries.map((entry) => ({
-			key: `bw-${entry.id}`,
-			filter: entry.activity as RecentFilter,
-			label: activityLabel(entry.activity),
-			amount: `${entry.reps.toLocaleString()} reps`,
-			entry_date: entry.entry_date,
-			entry_time: entry.entry_time,
-			entry_timestamp: entry.entry_timestamp,
-			created_at: entry.created_at
-		}));
+		const bodyItems = groupBodyweightEntriesForRecent(
+			data.bodyweightEntries,
+			recentFilter === 'all'
+		).map((grouped) => {
+			if (grouped.kind === 'bundle') {
+				const entry = grouped.representative;
+				return {
+					key: `bundle-${grouped.bundleId}`,
+					filter: 'all' as RecentFilter,
+					label: '5/10/15 Bundle',
+					amount: formatBundleRecentLabel(grouped.sets),
+					entry_date: entry.entry_date,
+					entry_time: entry.entry_time,
+					entry_timestamp: entry.entry_timestamp,
+					created_at: entry.created_at
+				};
+			}
+			const entry = grouped.entry;
+			return {
+				key: `bw-${entry.id}`,
+				filter: entry.activity as RecentFilter,
+				label: activityLabel(entry.activity),
+				amount: `${entry.reps.toLocaleString()} reps`,
+				entry_date: entry.entry_date,
+				entry_time: entry.entry_time,
+				entry_timestamp: entry.entry_timestamp,
+				created_at: entry.created_at
+			};
+		});
 		return [...meterItems, ...bodyItems].sort((a, b) => sortValue(b) - sortValue(a));
 	});
 
@@ -144,7 +168,7 @@
 				<div class="entry-list">
 					{#each visibleRecent as item}
 						{@const when = displayWhen(item)}
-						<div class="entry-card">
+						<div class="entry-card" class:bundle-entry={item.label === '5/10/15 Bundle'}>
 							<div>
 								<div class="entry-date">{formatDate(when.date)}</div>
 								<div class="entry-time">{when.time} ET · {item.label}</div>
@@ -275,6 +299,24 @@
 	.entry-amount {
 		font-weight: 700;
 		color: #002868;
+	}
+
+	.entry-amount {
+		text-align: right;
+		max-width: 62%;
+	}
+
+	.bundle-entry {
+		flex-direction: column;
+		align-items: stretch;
+		gap: 0.2rem;
+	}
+
+	.bundle-entry .entry-amount {
+		max-width: none;
+		text-align: left;
+		font-size: 0.92rem;
+		line-height: 1.35;
 	}
 
 	.show-more {

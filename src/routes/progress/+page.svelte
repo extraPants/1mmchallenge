@@ -9,7 +9,11 @@
 	import BodyweightGoals from '$lib/components/BodyweightGoals.svelte';
 	import {
 		activityLabel,
+		canLogBundle,
 		dailyGoalForGoal,
+		formatBundleBreakdown,
+		formatBundleRecentLabel,
+		groupBodyweightEntriesForRecent,
 		type BodyweightActivity
 	} from '$lib/bodyweight';
 
@@ -18,19 +22,21 @@
 	const MILES_TO_METERS = 1609.34;
 	const ACTIVITY_STORAGE_KEY = 'progress-log-activity';
 
-	type LogActivity = 'meters' | BodyweightActivity;
-	type RecentFilter = 'all' | LogActivity;
+	type LogActivity = 'meters' | 'bundle' | BodyweightActivity;
+	type RecentFilter = 'all' | 'meters' | BodyweightActivity;
 
 	type RecentItem = {
 		key: string;
-		kind: 'meters' | 'bodyweight';
+		kind: 'meters' | 'bodyweight' | 'bundle';
 		id: number;
 		activityKey: LogActivity;
 		activityLabel: string;
 		amountLabel: string;
 		meters?: number;
 		reps?: number;
+		sets?: number;
 		activity?: BodyweightActivity;
+		bundleId?: string | null;
 		entry_date: string;
 		entry_time: string | null;
 		entry_timestamp: string | null;
@@ -42,6 +48,7 @@
 	let meters = $state('');
 	let miles = $state('');
 	let reps = $state('');
+	let sets = $state('1');
 	let date = $state(getEasternDate());
 	let time = $state(getEasternTime());
 	let showWhen = $state(false);
@@ -58,6 +65,7 @@
 	let editMeters = $state('');
 	let editMiles = $state('');
 	let editReps = $state('');
+	let editSets = $state('');
 	let editDate = $state('');
 	let editTime = $state('');
 	let editUnit = $state<'meters' | 'miles'>('meters');
@@ -65,12 +73,19 @@
 
 	const today = $derived(getEasternDate());
 	const sportName = $derived(displaySport(sport || data.user.sport));
-	const selectedGoal = $derived(data.goals.find((goal) => goal.activity === selectedActivity));
+	const showBundle = $derived(canLogBundle(data.goals));
+	const selectedGoal = $derived(
+		selectedActivity === 'meters' || selectedActivity === 'bundle'
+			? undefined
+			: data.goals.find((goal) => goal.activity === selectedActivity)
+	);
 	const dailyGoal = $derived(selectedGoal ? dailyGoalForGoal(selectedGoal, data.currentYear) : 0);
+	const bundleSets = $derived(currentSets());
+	const bundleBreakdown = $derived(bundleSets > 0 ? formatBundleBreakdown(bundleSets) : '');
 	const whenLabel = $derived(
 		whenCustomized ? `${date === today ? 'Today' : formatShortDate(date)} · ${formatClock(time)}` : 'Today · Now'
 	);
-	const recentItems = $derived(buildRecentItems());
+	const recentItems = $derived(buildRecentItems(recentFilter === 'all'));
 	const filteredRecent = $derived(
 		recentFilter === 'all' ? recentItems : recentItems.filter((item) => item.activityKey === recentFilter)
 	);
@@ -80,7 +95,12 @@
 
 	$effect(() => {
 		const stored = readStoredActivity();
-		if (stored && (stored === 'meters' || data.goals.some((goal) => goal.activity === stored))) {
+		if (
+			stored &&
+			(stored === 'meters' ||
+				(stored === 'bundle' && canLogBundle(data.goals)) ||
+				data.goals.some((goal) => goal.activity === stored))
+		) {
 			selectedActivity = stored;
 		} else {
 			selectedActivity = 'meters';
@@ -107,7 +127,14 @@
 	function readStoredActivity(): LogActivity | null {
 		if (typeof sessionStorage === 'undefined') return null;
 		const stored = sessionStorage.getItem(ACTIVITY_STORAGE_KEY);
-		if (stored === 'meters' || stored === 'pullups' || stored === 'pushups' || stored === 'squats' || stored === 'burpees') {
+		if (
+			stored === 'meters' ||
+			stored === 'bundle' ||
+			stored === 'pullups' ||
+			stored === 'pushups' ||
+			stored === 'squats' ||
+			stored === 'burpees'
+		) {
 			return stored;
 		}
 		return null;
@@ -116,6 +143,9 @@
 	function selectActivity(activity: LogActivity) {
 		selectedActivity = activity;
 		logError = '';
+		if (activity === 'bundle' && currentSets() <= 0) {
+			sets = '1';
+		}
 		if (typeof sessionStorage !== 'undefined') {
 			sessionStorage.setItem(ACTIVITY_STORAGE_KEY, activity);
 		}
@@ -157,6 +187,16 @@
 		reps = String(currentReps() + amount);
 	}
 
+	function currentSets(): number {
+		const value = Math.round(Number(sets));
+		return Number.isFinite(value) && value > 0 ? value : 0;
+	}
+
+	function addSets(amount: number) {
+		const next = currentSets() + amount;
+		sets = String(next > 0 ? next : amount);
+	}
+
 	function resetWhen() {
 		date = getEasternDate();
 		time = getEasternTime();
@@ -168,7 +208,7 @@
 		whenCustomized = date !== getEasternDate() || time !== getEasternTime();
 	}
 
-	function buildRecentItems(): RecentItem[] {
+	function buildRecentItems(groupBundles: boolean): RecentItem[] {
 		const meterItems: RecentItem[] = data.entries.map((entry) => ({
 			key: `meters-${entry.id}`,
 			kind: 'meters',
@@ -182,20 +222,43 @@
 			entry_timestamp: entry.entry_timestamp,
 			created_at: entry.created_at
 		}));
-		const bodyItems: RecentItem[] = data.bodyweightEntries.map((entry) => ({
-			key: `bodyweight-${entry.id}`,
-			kind: 'bodyweight',
-			id: entry.id,
-			activityKey: entry.activity,
-			activityLabel: activityLabel(entry.activity),
-			amountLabel: `${entry.reps.toLocaleString()} reps`,
-			reps: entry.reps,
-			activity: entry.activity,
-			entry_date: entry.entry_date,
-			entry_time: entry.entry_time,
-			entry_timestamp: entry.entry_timestamp,
-			created_at: entry.created_at
-		}));
+		const bodyItems: RecentItem[] = groupBodyweightEntriesForRecent(data.bodyweightEntries, groupBundles).map(
+			(grouped) => {
+				if (grouped.kind === 'bundle') {
+					const entry = grouped.representative;
+					return {
+						key: `bundle-${grouped.bundleId}`,
+						kind: 'bundle' as const,
+						id: entry.id,
+						activityKey: 'bundle' as const,
+						activityLabel: '5/10/15 Bundle',
+						amountLabel: formatBundleRecentLabel(grouped.sets),
+						sets: grouped.sets,
+						bundleId: grouped.bundleId,
+						entry_date: entry.entry_date,
+						entry_time: entry.entry_time,
+						entry_timestamp: entry.entry_timestamp,
+						created_at: entry.created_at
+					};
+				}
+				const entry = grouped.entry;
+				return {
+					key: `bodyweight-${entry.id}`,
+					kind: 'bodyweight' as const,
+					id: entry.id,
+					activityKey: entry.activity,
+					activityLabel: activityLabel(entry.activity),
+					amountLabel: `${entry.reps.toLocaleString()} reps`,
+					reps: entry.reps,
+					activity: entry.activity,
+					bundleId: entry.bundle_id,
+					entry_date: entry.entry_date,
+					entry_time: entry.entry_time,
+					entry_timestamp: entry.entry_timestamp,
+					created_at: entry.created_at
+				};
+			}
+		);
 		return [...meterItems, ...bodyItems].sort((a, b) => recentSortValue(b) - recentSortValue(a));
 	}
 
@@ -240,6 +303,28 @@
 				meters = '';
 				miles = '';
 				logSuccess = `${metersValue.toLocaleString()}m logged.`;
+			} else if (selectedActivity === 'bundle') {
+				const setsValue = currentSets();
+				if (!setsValue) {
+					logError = 'Please enter a valid number of sets (minimum 1)';
+					return;
+				}
+				const res = await fetch('/api/bodyweight/entries', {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify({
+						bundleSets: setsValue,
+						date,
+						time
+					})
+				});
+				const result = await res.json();
+				if (!res.ok) {
+					logError = result.error || 'Failed to log bundle';
+					return;
+				}
+				sets = '1';
+				logSuccess = `${formatBundleBreakdown(setsValue)} logged.`;
 			} else {
 				const repsValue = Math.round(Number(reps));
 				if (!repsValue || repsValue <= 0) {
@@ -285,6 +370,8 @@
 			editMeters = String(item.meters ?? '');
 			editMiles = ((item.meters ?? 0) / MILES_TO_METERS).toFixed(2);
 			editUnit = 'meters';
+		} else if (item.kind === 'bundle') {
+			editSets = String(item.sets ?? 1);
 		} else {
 			editReps = String(item.reps ?? '');
 			editActivity = item.activity ?? '';
@@ -334,6 +421,21 @@
 					alert(result.error || 'Failed to update entry');
 					return;
 				}
+			} else if (item.kind === 'bundle') {
+				const res = await fetch(`/api/bodyweight/entries/${item.id}`, {
+					method: 'PUT',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify({
+						bundleSets: Number(editSets),
+						date: editDate,
+						time: editTime
+					})
+				});
+				const result = await res.json();
+				if (!res.ok) {
+					alert(result.error || 'Failed to update bundle');
+					return;
+				}
 			} else {
 				if (!editActivity) return;
 				const res = await fetch(`/api/bodyweight/entries/${item.id}`, {
@@ -360,7 +462,11 @@
 	}
 
 	async function deleteItem(item: RecentItem) {
-		if (!confirm('Are you sure you want to delete this entry?')) return;
+		const confirmMessage =
+			item.kind === 'bundle' || item.bundleId
+				? 'Delete this 5/10/15 bundle? This removes the pull-ups, push-ups, and body squats logged together.'
+				: 'Are you sure you want to delete this entry?';
+		if (!confirm(confirmMessage)) return;
 		try {
 			const url = item.kind === 'meters' ? `/api/entries/${item.id}` : `/api/bodyweight/entries/${item.id}`;
 			const res = await fetch(url, { method: 'DELETE' });
@@ -420,6 +526,18 @@
 						{activityLabel(goal.activity)}
 					</button>
 				{/each}
+				{#if showBundle}
+					<button
+						type="button"
+						class="activity-pill"
+						class:active={selectedActivity === 'bundle'}
+						role="tab"
+						aria-selected={selectedActivity === 'bundle'}
+						onclick={() => selectActivity('bundle')}
+					>
+						5/10/15 Bundle
+					</button>
+				{/if}
 			</div>
 		{/if}
 
@@ -458,6 +576,27 @@
 				<p class="conversion-hint">≈ {parseFloat(miles || '0').toLocaleString(undefined, { maximumFractionDigits: 2 })} miles</p>
 			{:else if unit === 'miles' && miles}
 				<p class="conversion-hint">≈ {parseFloat(meters || '0').toLocaleString(undefined, { maximumFractionDigits: 0 })} meters</p>
+			{/if}
+		{:else if selectedActivity === 'bundle'}
+			<div class="amount-row">
+				<label class="sr-only" for="sets">Sets</label>
+				<input
+					id="sets"
+					class="amount-input"
+					type="text"
+					inputmode="numeric"
+					autocomplete="off"
+					bind:value={sets}
+					placeholder="Sets"
+				/>
+			</div>
+			<div class="chip-row" aria-label="Quick bundle sets">
+				<button type="button" class="chip" onclick={() => addSets(1)}>+1 set (5/10/15)</button>
+				<button type="button" class="chip" onclick={() => addSets(2)}>+2 sets</button>
+				<button type="button" class="chip" onclick={() => addSets(5)}>+5 sets</button>
+			</div>
+			{#if bundleBreakdown}
+				<p class="conversion-hint">{bundleBreakdown}</p>
 			{/if}
 		{:else}
 			<div class="amount-row">
@@ -523,7 +662,13 @@
 		{#if logSuccess}<div class="success">{logSuccess}</div>{/if}
 
 		<button type="button" class="btn btn-primary" onclick={submitLog} disabled={saving}>
-			{saving ? 'Saving...' : selectedActivity === 'meters' ? `Log ${sportName}` : `Log ${activityLabel(selectedActivity)}`}
+			{saving
+				? 'Saving...'
+				: selectedActivity === 'meters'
+					? `Log ${sportName}`
+					: selectedActivity === 'bundle'
+						? 'Log 5/10/15 Bundle'
+						: `Log ${activityLabel(selectedActivity)}`}
 		</button>
 	</section>
 
@@ -592,7 +737,7 @@
 							{@render editForm(item)}
 						</div>
 					{:else}
-						<div class="entry-card">
+						<div class="entry-card" class:bundle-entry={item.kind === 'bundle'}>
 							<div class="entry-card-main">
 								<div>
 									<div class="entry-date">{formatShortDate(displayTime.date)}</div>
@@ -650,6 +795,14 @@
 					<button type="button" class:active={editUnit === 'miles'} onclick={() => (editUnit = 'miles')}>Miles</button>
 				</div>
 			</div>
+		{:else if item.kind === 'bundle'}
+			<div class="form-group">
+				<label for="edit-sets-{item.id}">Sets</label>
+				<input id="edit-sets-{item.id}" class="amount-input" type="text" inputmode="numeric" bind:value={editSets} />
+			</div>
+			{#if Number(editSets) > 0}
+				<p class="conversion-hint">{formatBundleBreakdown(Math.round(Number(editSets)))}</p>
+			{/if}
 		{:else}
 			<div class="form-group">
 				<label for="edit-activity-{item.id}">Activity</label>
@@ -1018,6 +1171,24 @@
 	.entry-amount {
 		font-weight: 700;
 		color: #002868;
+	}
+
+	.entry-amount {
+		text-align: right;
+		max-width: 62%;
+	}
+
+	.bundle-entry .entry-card-main {
+		flex-direction: column;
+		align-items: stretch;
+		gap: 0.2rem;
+	}
+
+	.bundle-entry .entry-amount {
+		max-width: none;
+		text-align: left;
+		font-size: 0.92rem;
+		line-height: 1.35;
 	}
 
 	.entry-time {

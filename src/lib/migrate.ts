@@ -50,6 +50,8 @@ export function applyChallengeMigrations(db: Database, adminEmailsRaw?: string):
 			entry_time TIME,
 			entry_timestamp DATETIME NOT NULL,
 			created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+			bundle_id TEXT,
+			bundle_sets INTEGER,
 			FOREIGN KEY (user_id) REFERENCES users(id)
 		);
 
@@ -72,11 +74,15 @@ export function applyChallengeMigrations(db: Database, adminEmailsRaw?: string):
 		'INTEGER NOT NULL DEFAULT 0'
 	);
 
+	addColumnIfMissing(db, 'bodyweight_entries', 'bundle_id', 'TEXT');
+	addColumnIfMissing(db, 'bodyweight_entries', 'bundle_sets', 'INTEGER');
+
 	db.exec(`
 		CREATE INDEX IF NOT EXISTS idx_users_group_id ON users(group_id);
 		CREATE INDEX IF NOT EXISTS idx_bodyweight_goals_user_year ON bodyweight_goals(user_id, year);
 		CREATE INDEX IF NOT EXISTS idx_bodyweight_entries_user_id ON bodyweight_entries(user_id);
 		CREATE INDEX IF NOT EXISTS idx_bodyweight_entries_activity_date ON bodyweight_entries(activity, entry_date);
+		CREATE INDEX IF NOT EXISTS idx_bodyweight_entries_bundle_id ON bodyweight_entries(bundle_id);
 	`);
 
 	if (addedPublic) {
