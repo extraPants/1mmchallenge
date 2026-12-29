@@ -2,6 +2,8 @@
 	import type { PageData } from './$types';
 	import { formatEasternDateTime } from '$lib/timezone';
 	import { goto } from '$app/navigation';
+	import PacingSummary from '$lib/components/PacingSummary.svelte';
+	import { activityLabel } from '$lib/bodyweight';
 	
 	let { data }: { data: PageData } = $props();
 	
@@ -11,12 +13,6 @@
 		goto(`/user/${data.user?.id}?year=${year}`);
 	}
 
-	function formatGoalDate(isoDate: string | null): string {
-		if (!isoDate) return '—';
-		const [year, month, day] = isoDate.split('-').map(Number);
-		return new Date(year, month - 1, day).toLocaleDateString();
-	}
-	
 	// Calculate monthly totals for the selected year
 	const monthlyData = $derived.by(() => {
 		const months = Array.from({ length: 12 }, (_, i) => ({ month: i + 1, meters: 0 }));
@@ -192,48 +188,18 @@
 		</div>
 		
 		<div class="stats">
-			<div class="stat-card">
-				<div class="stat-label">Total Progress ({data.selectedYear} · {data.user.sport})</div>
-				<div class="stat-value">{data.totalMeters.toLocaleString()}m</div>
-				<div class="progress-bar-large">
-					<div class="progress-fill-large" style="width: {data.barPercent}%"></div>
-					<span class="progress-text-large">{data.percentage.toFixed(1)}%</span>
-				</div>
-			</div>
-			<div class="stat-card">
-				<div class="stat-label">Pace ({data.selectedYear})</div>
-				<div class="estimate-list">
-					<div class="estimate-row">
-						<span>Year pace</span>
-						<span>{data.paces.year.toLocaleString()} m/day</span>
-					</div>
-					<div class="estimate-row">
-						<span>Last 7 days</span>
-						<span>{data.paces.week.toLocaleString()} m/7 day</span>
-					</div>
-					<div class="estimate-row">
-						<span>Last 30 days</span>
-						<span>{data.paces.month.toLocaleString()} m/30 day</span>
-					</div>
-				</div>
-			</div>
-			<div class="stat-card">
-				<div class="stat-label">Estimated Completion</div>
-				<div class="estimate-list">
-					<div class="estimate-row">
-						<span>Year pace</span>
-						<span>{data.finishedOn ? `Done ${formatGoalDate(data.finishedOn)}` : formatGoalDate(data.estimates.year)}</span>
-					</div>
-					<div class="estimate-row">
-						<span>Last 7 days</span>
-						<span>{data.finishedOn ? '—' : formatGoalDate(data.estimates.week)}</span>
-					</div>
-					<div class="estimate-row">
-						<span>Last 30 days</span>
-						<span>{data.finishedOn ? '—' : formatGoalDate(data.estimates.month)}</span>
-					</div>
-				</div>
-			</div>
+			{#if data.pacing}
+				<PacingSummary
+					pacing={data.pacing}
+					title={`1M meters (${data.selectedYear} · ${data.user.sport})`}
+				/>
+			{/if}
+			{#each data.bodyweightPacing as item}
+				<PacingSummary
+					pacing={item.pacing}
+					title={`${activityLabel(item.activity)} (${data.selectedYear} · ${item.tier})`}
+				/>
+			{/each}
 			<div class="stat-card">
 				<div class="stat-label">Best Month</div>
 				<div class="stat-value">{bestMonth ? monthNames[bestMonth.month - 1] : '—'}</div>
@@ -382,6 +348,51 @@
 			{/if}
 		</div>
 		
+		{#if data.bodyweightEntries.length > 0}
+			<div class="entries-section">
+				<h2>Bodyweight entries for {data.selectedYear}</h2>
+				<div class="table-container">
+					<table>
+						<thead>
+							<tr>
+								<th>Date</th>
+								<th>Time (ET)</th>
+								<th>Activity</th>
+								<th>Reps</th>
+							</tr>
+						</thead>
+						<tbody>
+							{#each data.bodyweightEntries as entry}
+								{@const displayTime = entry.entry_timestamp ? formatEasternDateTime(entry.entry_timestamp) : { date: entry.entry_date, time: entry.entry_time || '—' }}
+								{@const dateParts = displayTime.date.split('-')}
+								<tr>
+									<td>{dateParts[1]}/{dateParts[2]}/{dateParts[0]}</td>
+									<td>{displayTime.time}</td>
+									<td>{activityLabel(entry.activity)}</td>
+									<td>{entry.reps.toLocaleString()}</td>
+								</tr>
+							{/each}
+						</tbody>
+					</table>
+				</div>
+				<div class="card-container">
+					{#each data.bodyweightEntries as entry}
+						{@const displayTime = entry.entry_timestamp ? formatEasternDateTime(entry.entry_timestamp) : { date: entry.entry_date, time: entry.entry_time || '—' }}
+						{@const dateParts = displayTime.date.split('-')}
+						<div class="entry-card">
+							<div class="entry-card-header">
+								<div class="entry-date-time">
+									<div class="entry-date">{dateParts[1]}/{dateParts[2]}/{dateParts[0]}</div>
+									<div class="entry-time">{displayTime.time} · {activityLabel(entry.activity)}</div>
+								</div>
+								<div class="entry-meters">{entry.reps.toLocaleString()} reps</div>
+							</div>
+						</div>
+					{/each}
+				</div>
+			</div>
+		{/if}
+
 		<div class="actions">
 			<a href="/" class="btn btn-secondary">Back to Leaderboard</a>
 		</div>

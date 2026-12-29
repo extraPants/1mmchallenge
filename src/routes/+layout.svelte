@@ -16,6 +16,7 @@
 </script>
 
 <svelte:head>
+	<title>1 Million Meter Challenge</title>
 	<link rel="icon" href={favicon} />
 </svelte:head>
 

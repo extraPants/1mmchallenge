@@ -1,60 +1,112 @@
 import type { PageServerLoad } from './$types';
 import { getUserId } from '$lib/auth';
-import db from '$lib/db';
 import { getEasternDate } from '$lib/timezone';
-import { GOAL_METERS, estimateCompletion, goalReachedOn, yearPace } from '$lib/goal';
+import { meterPacing, computePacing } from '$lib/pacing';
+import {
+	BODYWEIGHT_ACTIVITIES,
+	activityLabel,
+	isBodyweightActivity,
+	type BodyweightActivity
+} from '$lib/bodyweight';
+import { getViewer, getGroupName, listLeaderboardUsers } from '$lib/access';
+import {
+	getBodyweightAmountEntriesForUsers,
+	getBodyweightGoalsForUsers,
+	getMeterEntriesForUsersYear
+} from '$lib/queries';
 
 export const load: PageServerLoad = async (event) => {
 	const userId = await getUserId(event);
-	
-	const users = db.prepare('SELECT id, name, sport FROM users ORDER BY name').all() as Array<{
-		id: string;
-		name: string;
-		sport: string;
-	}>;
-
-	const currentYear = new Date().getFullYear();
+	const viewer = getViewer(userId);
 	const today = getEasternDate();
-	const yearEntries = db
-		.prepare(
-			`SELECT user_id, entry_date, meters FROM progress_entries
-			 WHERE strftime('%Y', entry_date) = ?
-			 ORDER BY entry_date ASC, entry_timestamp ASC, id ASC`
-		)
-		.all(String(currentYear)) as Array<{ user_id: string; entry_date: string; meters: number }>;
+	const currentYear = Number(today.slice(0, 4));
 
-	const entriesByUser = new Map<string, Array<{ entry_date: string; meters: number }>>();
-	for (const entry of yearEntries) {
-		const list = entriesByUser.get(entry.user_id) ?? [];
-		list.push({ entry_date: entry.entry_date, meters: entry.meters });
-		entriesByUser.set(entry.user_id, list);
-	}
-	
-	const leaderboard = users.map((user) => {
-		const entries = entriesByUser.get(user.id) ?? [];
-		const totalMeters = entries.reduce((sum, entry) => sum + entry.meters, 0);
-		const percentage = (totalMeters / GOAL_METERS) * 100;
-		const finishedOn = goalReachedOn(entries);
-		const dailyAverage =
-			entries.length > 0 ? yearPace(totalMeters, entries[0].entry_date, entries[entries.length - 1].entry_date) : 0;
+	const viewParam = event.url.searchParams.get('view') ?? 'meters';
+	const view: 'meters' | BodyweightActivity = isBodyweightActivity(viewParam) ? viewParam : 'meters';
 
-		return {
-			...user,
-			totalMeters,
-			percentage,
-			barPercent: Math.min(100, percentage),
-			dailyAverage: Math.round(dailyAverage),
-			finishedOn,
-			estimatedCompletion: finishedOn ? null : estimateCompletion(totalMeters, dailyAverage, today)
-		};
+	const requestedBoard = event.url.searchParams.get('board');
+	const defaultBoard = viewer?.group_id != null ? 'group' : 'public';
+	const board: 'public' | 'group' =
+		requestedBoard === 'public' || requestedBoard === 'group' ? requestedBoard : defaultBoard;
+	const effectiveBoard = board === 'group' && viewer?.group_id != null ? 'group' : 'public';
+
+	const users = listLeaderboardUsers({
+		board: effectiveBoard,
+		groupId: viewer?.group_id ?? null
 	});
+	const userIds = users.map((user) => user.id);
 
-	// Sort by total meters descending
-	leaderboard.sort((a, b) => b.totalMeters - a.totalMeters);
+	const leaderboard =
+		view === 'meters'
+			? (() => {
+					const entriesByUser = getMeterEntriesForUsersYear(userIds, currentYear);
+					return users
+						.map((user) => {
+							const pacing = meterPacing(entriesByUser.get(user.id) ?? [], currentYear, today);
+							return {
+								id: user.id,
+								name: user.name,
+								sport: user.sport,
+								total: pacing.total,
+								totalLabel: `${pacing.total.toLocaleString()}m`,
+								percentage: pacing.percentage,
+								barPercent: pacing.barPercent,
+								aheadBehindLabel: pacing.aheadBehindLabel,
+								aheadBehind: pacing.aheadBehind,
+								completedOn: pacing.completedOn,
+								estimatedCompletion: pacing.windows.year.estimatedCompletion,
+								completionDisplay: pacing.windows.year.display,
+								tier: null as string | null
+							};
+						})
+						.sort((a, b) => b.total - a.total);
+				})()
+			: (() => {
+					const goalsByUser = getBodyweightGoalsForUsers(userIds, currentYear);
+					const entriesByUser = getBodyweightAmountEntriesForUsers(userIds, currentYear, view);
+					return users
+						.filter((user) => (goalsByUser.get(user.id) ?? []).some((goal) => goal.activity === view))
+						.map((user) => {
+							const goal = (goalsByUser.get(user.id) ?? []).find((item) => item.activity === view)!;
+							const pacing = computePacing({
+								entries: entriesByUser.get(user.id) ?? [],
+								target: goal.annual_target,
+								year: currentYear,
+								today,
+								unit: 'reps'
+							});
+							return {
+								id: user.id,
+								name: user.name,
+								sport: user.sport,
+								total: pacing.total,
+								totalLabel: `${pacing.total.toLocaleString()} reps`,
+								percentage: pacing.percentage,
+								barPercent: pacing.barPercent,
+								aheadBehindLabel: pacing.aheadBehindLabel,
+								aheadBehind: pacing.aheadBehind,
+								completedOn: pacing.completedOn,
+								estimatedCompletion: pacing.windows.year.estimatedCompletion,
+								completionDisplay: pacing.windows.year.display,
+								tier: goal.tier,
+								target: goal.annual_target
+							};
+						})
+						.sort((a, b) => b.total - a.total);
+				})();
 
 	return {
 		userId,
-		leaderboard
+		leaderboard,
+		view,
+		board: effectiveBoard,
+		currentYear,
+		groupName: getGroupName(viewer?.group_id ?? null),
+		awaitingGroup: Boolean(viewer && viewer.group_id == null),
+		canViewGroup: viewer?.group_id != null,
+		activityTabs: [
+			{ id: 'meters', label: '1M Meters' },
+			...BODYWEIGHT_ACTIVITIES.map((id) => ({ id, label: activityLabel(id) }))
+		]
 	};
 };
-

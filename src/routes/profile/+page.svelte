@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
 	import type { PageData } from './$types';
+	import BodyweightGoals from '$lib/components/BodyweightGoals.svelte';
 	
 	let { data }: { data: PageData } = $props();
 	
@@ -149,6 +149,19 @@
 			<div class="info-label">Current Sport</div>
 			<div class="info-value">{data.user.sport}</div>
 		</div>
+		<div class="info-group">
+			<div class="info-label">Group</div>
+			<div class="info-value">{data.groupName ?? 'Awaiting assignment'}</div>
+		</div>
+		<div class="info-group">
+			<div class="info-label">Public leaderboard</div>
+			<div class="info-value">{data.showOnPublicLeaderboard ? 'Visible' : 'Hidden until an admin enables it'}</div>
+		</div>
+	</div>
+
+	<div class="section">
+		<h2>Bodyweight challenges ({data.year})</h2>
+		<BodyweightGoals year={data.year} goals={data.goals} />
 	</div>
 	
 	<div class="section">

@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	
 	let email = $state('');
@@ -30,7 +29,7 @@
 			const data = await res.json();
 			
 			if (res.ok) {
-				goto('/progress');
+				window.location.href = '/progress';
 			} else {
 				error = data.error || 'Login failed';
 			}
@@ -46,7 +45,7 @@
 	<h1>Log In</h1>
 	<p class="subtitle">Welcome back to the 1 Million Meter Challenge</p>
 	
-	<form onsubmit={(e) => { e.preventDefault(); handleSubmit(); }} autocomplete="on">
+	<form method="POST" onsubmit={(e) => { e.preventDefault(); handleSubmit(); }} autocomplete="on">
 		<div class="form-group">
 			<label for="email">Email</label>
 			<input

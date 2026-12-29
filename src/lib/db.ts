@@ -2,6 +2,7 @@ import Database from 'better-sqlite3';
 import { dev } from '$app/environment';
 import { env } from '$env/dynamic/private';
 import { normalizeEmail } from './email';
+import { applyChallengeMigrations } from './migrate';
 
 const db = new Database(env.DATABASE_PATH || (dev ? 'dev.db' : 'prod.db'));
 
@@ -14,6 +15,9 @@ db.exec(`
     sport TEXT NOT NULL,
     password_hash TEXT,
     google_id TEXT UNIQUE,
+    is_admin INTEGER NOT NULL DEFAULT 0,
+    group_id INTEGER,
+    show_on_public_leaderboard INTEGER NOT NULL DEFAULT 0,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
   );
 
@@ -379,6 +383,8 @@ try {
 } catch (e: any) {
 	console.error('Error migrating progress_entries table:', e);
 }
+
+applyChallengeMigrations(db, env.ADMIN_EMAILS);
 
 export default db;
 

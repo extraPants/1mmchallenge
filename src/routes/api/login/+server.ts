@@ -5,6 +5,7 @@ import { lucia } from '$lib/lucia';
 import bcrypt from 'bcryptjs';
 import { normalizeEmail } from '$lib/email';
 import { clientAddress, rateLimit } from '$lib/rate-limit';
+import { bootstrapAdmins, grantAdminIfListed } from '$lib/admin';
 
 const INVALID = { error: 'Invalid email or password' };
 const DUMMY_HASH = '$2b$10$suwnIgFfWkB/0Czl5rU5MuTt3JET4YZpUxItuVcli/ghpGplmWjEu';
@@ -28,13 +29,16 @@ export const POST: RequestHandler = async (event) => {
 		}
 
 		const user = db
-			.prepare('SELECT id, password_hash FROM users WHERE email = ? COLLATE NOCASE')
-			.get(normalizedEmail) as { id: string; password_hash: string | null } | undefined;
+			.prepare('SELECT id, password_hash, email FROM users WHERE email = ? COLLATE NOCASE')
+			.get(normalizedEmail) as { id: string; password_hash: string | null; email: string } | undefined;
 
 		const isValid = await bcrypt.compare(password, user?.password_hash || DUMMY_HASH);
 		if (!user?.password_hash || !isValid) {
 			return json(INVALID, { status: 401 });
 		}
+
+		grantAdminIfListed(user.email);
+		bootstrapAdmins();
 
 		// Create session with Lucia
 		const session = await lucia.createSession(user.id, {});

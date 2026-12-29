@@ -1,14 +1,14 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import { goto } from '$app/navigation';
 	import type { PageData, ActionData } from './$types';
-	import { formatEasternDateTime } from '$lib/timezone';
+	import { formatEasternDateTime, getEasternDate, getEasternTime } from '$lib/timezone';
+	import PacingSummary from '$lib/components/PacingSummary.svelte';
+	import BodyweightGoals from '$lib/components/BodyweightGoals.svelte';
+	import { activityLabel, type BodyweightActivity } from '$lib/bodyweight';
 	
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 	
 	const MILES_TO_METERS = 1609.34;
-	
-	import { getEasternDate, getEasternTime } from '$lib/timezone';
 	
 	let unit = $state<'meters' | 'miles'>('meters');
 	let meters = $state('');
@@ -27,10 +27,102 @@
 	let deleteConfirm = $state<number | null>(null);
 	let sport = $state(data.user?.sport || 'Other');
 
-	function formatEstimate(isoDate: string | null): string {
-		if (!isoDate) return '—';
-		const [year, month, day] = isoDate.split('-').map(Number);
-		return new Date(year, month - 1, day).toLocaleDateString();
+	let bwActivity = $state<BodyweightActivity | ''>('');
+	let bwReps = $state('');
+	let bwDate = $state(getEasternDate());
+	let bwTime = $state(getEasternTime());
+	let bwError = $state('');
+	let bwSuccess = $state(false);
+	let editingBw = $state<number | null>(null);
+	let editBwReps = $state('');
+	let editBwDate = $state('');
+	let editBwTime = $state('');
+	let editBwActivity = $state<BodyweightActivity | ''>('');
+
+	$effect(() => {
+		if (!bwActivity && data.goals.length > 0) {
+			bwActivity = data.goals[0].activity;
+		}
+	});
+
+	async function logBodyweight() {
+		bwError = '';
+		if (!bwActivity) {
+			bwError = 'Opt in to a bodyweight activity first.';
+			return;
+		}
+		try {
+			const res = await fetch('/api/bodyweight/entries', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					activity: bwActivity,
+					reps: Number(bwReps),
+					date: bwDate,
+					time: bwTime
+				})
+			});
+			const result = await res.json();
+			if (!res.ok) {
+				bwError = result.error || 'Failed to log reps';
+				return;
+			}
+			bwSuccess = true;
+			bwReps = '';
+			setTimeout(() => window.location.reload(), 700);
+		} catch {
+			bwError = 'An error occurred. Please try again.';
+		}
+	}
+
+	function startBwEdit(entry: { id: number; activity: BodyweightActivity; reps: number; entry_date: string; entry_time: string | null; entry_timestamp: string | null }) {
+		editingBw = entry.id;
+		editBwReps = String(entry.reps);
+		editBwActivity = entry.activity;
+		const displayTime = entry.entry_timestamp
+			? formatEasternDateTime(entry.entry_timestamp)
+			: { date: entry.entry_date, time: entry.entry_time || '12:00' };
+		editBwDate = displayTime.date;
+		editBwTime = displayTime.time;
+	}
+
+	async function saveBwEdit() {
+		if (!editingBw || !editBwActivity) return;
+		try {
+			const res = await fetch(`/api/bodyweight/entries/${editingBw}`, {
+				method: 'PUT',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					activity: editBwActivity,
+					reps: Number(editBwReps),
+					date: editBwDate,
+					time: editBwTime
+				})
+			});
+			const result = await res.json();
+			if (!res.ok) {
+				alert(result.error || 'Failed to update entry');
+				return;
+			}
+			window.location.reload();
+		} catch {
+			alert('An error occurred. Please try again.');
+		}
+	}
+
+	async function deleteBwEntry(entryId: number) {
+		if (!confirm('Are you sure you want to delete this entry?')) return;
+		try {
+			const res = await fetch(`/api/bodyweight/entries/${entryId}`, { method: 'DELETE' });
+			const result = await res.json();
+			if (!res.ok) {
+				alert(result.error || 'Failed to delete entry');
+				return;
+			}
+			window.location.reload();
+		} catch {
+			alert('An error occurred. Please try again.');
+		}
 	}
 	
 	function handleMetersInput() {
@@ -167,6 +259,11 @@
 	<h1>Log Progress</h1>
 	<p class="welcome">Welcome, {data.user.name}!</p>
 	<p class="sport">Sport: {data.user.sport}</p>
+	{#if data.awaitingGroup}
+		<div class="notice">
+			An admin still needs to assign you to a group. You can keep logging progress in the meantime.
+		</div>
+	{/if}
 	
     <div class="form-section">
 		<h2>Log New Progress</h2>
@@ -289,51 +386,48 @@
 	</div>
     
 	<div class="stats">
-		<div class="stat-card">
-			<div class="stat-label">Total Progress ({data.currentYear} · {data.user.sport})</div>
-			<div class="stat-value">{data.totalMeters.toLocaleString()}m</div>
-			<div class="progress-bar-large">
-				<div class="progress-fill-large" style="width: {data.barPercent}%"></div>
-				<span class="progress-text-large">{data.percentage.toFixed(1)}%</span>
-			</div>
-		</div>
-		
-		<div class="stat-card">
-			<div class="stat-label">Pace ({data.currentYear})</div>
-			<div class="estimate-list">
-				<div class="estimate-row">
-					<span>Year pace</span>
-					<span>{data.paces.year.toLocaleString()} m/day</span>
-				</div>
-				<div class="estimate-row">
-					<span>Last 7 days</span>
-					<span>{data.paces.week.toLocaleString()} m/7 day</span>
-				</div>
-				<div class="estimate-row">
-					<span>Last 30 days</span>
-					<span>{data.paces.month.toLocaleString()} m/30 day</span>
-				</div>
-			</div>
-		</div>
-		
-		<div class="stat-card">
-			<div class="stat-label">Estimated Completion</div>
-			<div class="estimate-list">
-				<div class="estimate-row">
-					<span>Year pace</span>
-					<span>{formatEstimate(data.estimates.year)}</span>
-				</div>
-				<div class="estimate-row">
-					<span>Last 7 days</span>
-					<span>{formatEstimate(data.estimates.week)}</span>
-				</div>
-				<div class="estimate-row">
-					<span>Last 30 days</span>
-					<span>{formatEstimate(data.estimates.month)}</span>
-				</div>
-			</div>
-		</div>
+		<PacingSummary pacing={data.pacing} title={`1M meters (${data.currentYear} · ${data.user.sport})`} />
+		{#each data.bodyweightPacing as item}
+			<PacingSummary
+				pacing={item.pacing}
+				title={`${activityLabel(item.activity)} (${data.currentYear} · ${item.tier})`}
+			/>
+		{/each}
 	</div>
+
+	<div class="form-section">
+		<h2>Optional bodyweight challenges ({data.currentYear})</h2>
+		<BodyweightGoals year={data.currentYear} goals={data.goals} />
+	</div>
+
+	{#if data.goals.length > 0}
+		<div class="form-section">
+			<h2>Log bodyweight reps</h2>
+			<div class="form-group">
+				<label for="bw-activity">Activity</label>
+				<select id="bw-activity" bind:value={bwActivity}>
+					{#each data.goals as goal}
+						<option value={goal.activity}>{activityLabel(goal.activity)}</option>
+					{/each}
+				</select>
+			</div>
+			<div class="form-group">
+				<label for="bw-reps">Reps</label>
+				<input type="number" id="bw-reps" min="1" step="1" bind:value={bwReps} placeholder="Enter reps" />
+			</div>
+			<div class="form-group">
+				<label for="bw-date">Date</label>
+				<input type="date" id="bw-date" bind:value={bwDate} />
+			</div>
+			<div class="form-group">
+				<label for="bw-time">Time (Eastern Time)</label>
+				<input type="time" id="bw-time" bind:value={bwTime} />
+			</div>
+			{#if bwError}<div class="error">{bwError}</div>{/if}
+			{#if bwSuccess}<div class="success">Reps logged successfully!</div>{/if}
+			<button type="button" class="btn btn-primary" onclick={logBodyweight}>Log reps</button>
+		</div>
+	{/if}
 	
 	
 	
@@ -582,6 +676,128 @@
 		{/if}
 	</div>
 	
+	{#if data.bodyweightEntries.length > 0}
+		<div class="recent-section">
+			<h2>Recent bodyweight entries</h2>
+			<div class="table-container">
+				<table>
+					<thead>
+						<tr>
+							<th>Date</th>
+							<th>Time (ET)</th>
+							<th>Activity</th>
+							<th>Reps</th>
+							<th>Actions</th>
+						</tr>
+					</thead>
+					<tbody>
+						{#each data.bodyweightEntries as entry}
+							{@const displayTime = entry.entry_timestamp ? formatEasternDateTime(entry.entry_timestamp) : { date: entry.entry_date, time: entry.entry_time || '—' }}
+							{@const dateParts = displayTime.date.split('-')}
+							{#if editingBw === entry.id}
+								<tr class="editing-row">
+									<td colspan="5">
+										<div class="edit-form">
+											<h3>Edit bodyweight entry</h3>
+											<div class="edit-form-grid">
+												<div class="form-group">
+													<label for="edit-bw-activity">Activity</label>
+													<select id="edit-bw-activity" bind:value={editBwActivity}>
+														{#each data.goals as goal}
+															<option value={goal.activity}>{activityLabel(goal.activity)}</option>
+														{/each}
+													</select>
+												</div>
+												<div class="form-group">
+													<label for="edit-bw-reps">Reps</label>
+													<input type="number" id="edit-bw-reps" min="1" bind:value={editBwReps} />
+												</div>
+												<div class="form-group">
+													<label for="edit-bw-date">Date</label>
+													<input type="date" id="edit-bw-date" bind:value={editBwDate} />
+												</div>
+												<div class="form-group">
+													<label for="edit-bw-time">Time (Eastern Time)</label>
+													<input type="time" id="edit-bw-time" bind:value={editBwTime} />
+												</div>
+											</div>
+											<div class="edit-actions">
+												<button onclick={saveBwEdit} class="btn btn-primary">Save</button>
+												<button onclick={() => (editingBw = null)} class="btn btn-secondary">Cancel</button>
+											</div>
+										</div>
+									</td>
+								</tr>
+							{:else}
+								<tr>
+									<td>{dateParts[1]}/{dateParts[2]}/{dateParts[0]}</td>
+									<td>{displayTime.time}</td>
+									<td>{activityLabel(entry.activity)}</td>
+									<td>{entry.reps.toLocaleString()}</td>
+									<td class="actions-cell">
+										<button onclick={() => startBwEdit(entry)} class="btn-edit">Edit</button>
+										<button onclick={() => deleteBwEntry(entry.id)} class="btn-delete">Delete</button>
+									</td>
+								</tr>
+							{/if}
+						{/each}
+					</tbody>
+				</table>
+			</div>
+			<div class="card-container">
+				{#each data.bodyweightEntries as entry}
+					{@const displayTime = entry.entry_timestamp ? formatEasternDateTime(entry.entry_timestamp) : { date: entry.entry_date, time: entry.entry_time || '—' }}
+					{@const dateParts = displayTime.date.split('-')}
+					{#if editingBw === entry.id}
+						<div class="entry-card editing">
+							<div class="edit-form">
+								<h3>Edit bodyweight entry</h3>
+								<div class="form-group">
+									<label for="edit-bw-activity-m">Activity</label>
+									<select id="edit-bw-activity-m" bind:value={editBwActivity}>
+										{#each data.goals as goal}
+											<option value={goal.activity}>{activityLabel(goal.activity)}</option>
+										{/each}
+									</select>
+								</div>
+								<div class="form-group">
+									<label for="edit-bw-reps-m">Reps</label>
+									<input type="number" id="edit-bw-reps-m" min="1" bind:value={editBwReps} />
+								</div>
+								<div class="form-group">
+									<label for="edit-bw-date-m">Date</label>
+									<input type="date" id="edit-bw-date-m" bind:value={editBwDate} />
+								</div>
+								<div class="form-group">
+									<label for="edit-bw-time-m">Time (Eastern Time)</label>
+									<input type="time" id="edit-bw-time-m" bind:value={editBwTime} />
+								</div>
+								<div class="edit-actions">
+									<button onclick={saveBwEdit} class="btn btn-primary">Save</button>
+									<button onclick={() => (editingBw = null)} class="btn btn-secondary">Cancel</button>
+								</div>
+							</div>
+						</div>
+					{:else}
+						<div class="entry-card">
+							<div class="entry-card-header">
+								<div class="entry-date-time">
+									<div class="entry-date">{dateParts[1]}/{dateParts[2]}/{dateParts[0]}</div>
+									<div class="entry-time">{displayTime.time} · {activityLabel(entry.activity)}</div>
+								</div>
+								<div class="entry-meters">{entry.reps.toLocaleString()} reps</div>
+							</div>
+							<div class="entry-actions">
+								<button onclick={() => startBwEdit(entry)} class="btn-edit">Edit</button>
+								<button onclick={() => deleteBwEntry(entry.id)} class="btn-delete">Delete</button>
+							</div>
+						</div>
+					{/if}
+				{/each}
+			</div>
+		</div>
+	{/if}
+
 	<div class="actions">
 		<a href="/" class="btn btn-secondary">Home</a>
 	</div>
@@ -617,6 +833,16 @@
 		margin-bottom: 1.5rem;
 		font-weight: 500;
 		font-size: 0.875rem;
+	}
+
+	.notice {
+		background: #fff3cd;
+		border: 1px solid #ffc107;
+		color: #856404;
+		padding: 0.85rem 1rem;
+		border-radius: 0.5rem;
+		margin-bottom: 1rem;
+		font-weight: 500;
 	}
 	
 	.stats {
@@ -1088,6 +1314,12 @@
 	:global([data-theme='dark']) .sport {
 		color: #ff6b6b;
 	}
+
+	:global([data-theme='dark']) .notice {
+		background: #3a2a1a;
+		border-color: #ffc107;
+		color: #ffe8a3;
+	}
 	
 	:global([data-theme='dark']) .stat-card {
 		background: #1e2749;
@@ -1126,7 +1358,9 @@
 		color: #e0e8f5;
 	}
 	
-	:global([data-theme='dark']) label {
+	:global([data-theme='dark']) label,
+	:global([data-theme='dark']) .unit-label,
+	:global([data-theme='dark']) .radio-label {
 		color: #e0e8f5;
 	}
 	

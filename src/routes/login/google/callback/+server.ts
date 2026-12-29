@@ -5,6 +5,7 @@ import { lucia } from '$lib/lucia';
 import db from '$lib/db';
 import { generateId } from 'lucia';
 import { normalizeEmail } from '$lib/email';
+import { bootstrapAdmins, grantAdminIfListed } from '$lib/admin';
 
 export const GET: RequestHandler = async (event) => {
 	const code = event.url.searchParams.get('code');
@@ -87,10 +88,13 @@ export const GET: RequestHandler = async (event) => {
 			} else {
 				userId = generateId(15);
 				db.prepare(
-					'INSERT INTO users (id, name, email, sport, google_id) VALUES (?, ?, ?, ?, ?)'
+					'INSERT INTO users (id, name, email, sport, google_id, is_admin, group_id, show_on_public_leaderboard) VALUES (?, ?, ?, ?, ?, 0, NULL, 0)'
 				).run(userId, googleUser.name || email, email, 'Other', googleUser.sub);
 			}
 		}
+
+		grantAdminIfListed(email);
+		bootstrapAdmins();
 
 		const session = await lucia.createSession(userId, {});
 		const sessionCookie = lucia.createSessionCookie(session.id);

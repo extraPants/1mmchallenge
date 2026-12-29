@@ -22,6 +22,8 @@ export const POST: RequestHandler = async (event) => {
 		try {
 			// Delete all progress entries for the user
 			db.prepare('DELETE FROM progress_entries WHERE user_id = ?').run(userId);
+			db.prepare('DELETE FROM bodyweight_entries WHERE user_id = ?').run(userId);
+			db.prepare('DELETE FROM bodyweight_goals WHERE user_id = ?').run(userId);
 			
 			// Delete all sessions for the user (Lucia will handle this via CASCADE, but we'll do it explicitly)
 			db.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId);

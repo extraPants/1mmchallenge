@@ -1,0 +1,210 @@
+<script lang="ts">
+	import {
+		BODYWEIGHT_ACTIVITIES,
+		BODYWEIGHT_ACTIVITY_INFO,
+		annualTargetForTier,
+		type BodyweightActivity,
+		type BodyweightTier
+	} from '$lib/bodyweight';
+
+	type GoalState = {
+		activity: BodyweightActivity;
+		optedIn: boolean;
+		tier: BodyweightTier;
+		annualTarget: string;
+	};
+
+	let {
+		year,
+		goals
+	}: {
+		year: number;
+		goals: Array<{ activity: BodyweightActivity; tier: BodyweightTier; annual_target: number }>;
+	} = $props();
+
+	function initialState(): GoalState[] {
+		return BODYWEIGHT_ACTIVITIES.map((activity) => {
+			const existing = goals.find((goal) => goal.activity === activity);
+			return {
+				activity,
+				optedIn: Boolean(existing),
+				tier: existing?.tier ?? 'starter',
+				annualTarget: existing ? String(existing.annual_target) : String(annualTargetForTier(activity, 'starter', year))
+			};
+		});
+	}
+
+	let rows = $state<GoalState[]>(initialState());
+	let error = $state('');
+	let success = $state('');
+	let saving = $state(false);
+
+	function onTierChange(row: GoalState) {
+		if (row.tier !== 'custom') {
+			row.annualTarget = String(annualTargetForTier(row.activity, row.tier, year));
+		}
+	}
+
+	async function save() {
+		saving = true;
+		error = '';
+		success = '';
+		try {
+			const res = await fetch('/api/bodyweight/goals', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					year,
+					goals: rows.map((row) => ({
+						activity: row.activity,
+						optedIn: row.optedIn,
+						tier: row.tier,
+						annualTarget: Number(row.annualTarget)
+					}))
+				})
+			});
+			const result = await res.json();
+			if (!res.ok) {
+				error = result.error || 'Failed to save challenges';
+				return;
+			}
+			success = 'Bodyweight challenges saved.';
+			setTimeout(() => window.location.reload(), 800);
+		} catch {
+			error = 'An error occurred. Please try again.';
+		} finally {
+			saving = false;
+		}
+	}
+</script>
+
+<div class="goals">
+	<p class="hint">
+		Optional add-ons for {year}. The 1 million meter sport stays the main challenge. Daily tiers scale
+		with the number of days in the year.
+	</p>
+	{#each rows as row}
+		<div class="goal-row">
+			<label class="opt-in">
+				<input type="checkbox" bind:checked={row.optedIn} />
+				<span>{BODYWEIGHT_ACTIVITY_INFO[row.activity].label}</span>
+			</label>
+			{#if row.optedIn}
+				<select bind:value={row.tier} onchange={() => onTierChange(row)}>
+					<option value="starter">
+						Starter · {BODYWEIGHT_ACTIVITY_INFO[row.activity].daily.starter}/day ·
+						{annualTargetForTier(row.activity, 'starter', year).toLocaleString()}/yr
+					</option>
+					<option value="standard">
+						Standard · {BODYWEIGHT_ACTIVITY_INFO[row.activity].daily.standard}/day ·
+						{annualTargetForTier(row.activity, 'standard', year).toLocaleString()}/yr
+					</option>
+					<option value="stretch">
+						Stretch · {BODYWEIGHT_ACTIVITY_INFO[row.activity].daily.stretch}/day ·
+						{annualTargetForTier(row.activity, 'stretch', year).toLocaleString()}/yr
+					</option>
+					<option value="custom">Custom annual target</option>
+				</select>
+				{#if row.tier === 'custom'}
+					<input
+						type="number"
+						min="1"
+						step="1"
+						bind:value={row.annualTarget}
+						placeholder="Annual reps"
+					/>
+				{/if}
+			{/if}
+		</div>
+	{/each}
+	{#if error}<div class="error">{error}</div>{/if}
+	{#if success}<div class="success">{success}</div>{/if}
+	<button type="button" class="btn" onclick={save} disabled={saving}>
+		{saving ? 'Saving...' : 'Save bodyweight challenges'}
+	</button>
+</div>
+
+<style>
+	.hint {
+		color: #666;
+		margin-bottom: 1rem;
+		font-size: 0.95rem;
+	}
+
+	.goal-row {
+		display: grid;
+		gap: 0.6rem;
+		padding: 0.85rem 0;
+		border-bottom: 1px solid #e0e8f5;
+	}
+
+	.opt-in {
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
+		font-weight: 600;
+		color: #002868;
+	}
+
+	.opt-in input {
+		width: auto;
+	}
+
+	select,
+	input[type='number'] {
+		width: 100%;
+		padding: 0.7rem;
+		border: 1px solid #ddd;
+		border-radius: 0.5rem;
+		font-size: 1rem;
+	}
+
+	.btn {
+		margin-top: 1rem;
+		width: 100%;
+		padding: 0.75rem 1.5rem;
+		border: 2px solid #B22234;
+		border-radius: 0.5rem;
+		background: linear-gradient(135deg, #002868 0%, #1a4a8a 100%);
+		color: white;
+		font-weight: 600;
+		cursor: pointer;
+	}
+
+	.btn:disabled {
+		opacity: 0.6;
+		cursor: not-allowed;
+	}
+
+	.error {
+		background: #ffebee;
+		color: #c62828;
+		padding: 0.75rem;
+		border-radius: 0.5rem;
+		margin-top: 1rem;
+	}
+
+	.success {
+		background: #e8f5e9;
+		color: #2e7d32;
+		padding: 0.75rem;
+		border-radius: 0.5rem;
+		margin-top: 1rem;
+	}
+
+	:global([data-theme='dark']) .hint,
+	:global([data-theme='dark']) .opt-in {
+		color: #e0e8f5;
+	}
+
+	:global([data-theme='dark']) .goal-row {
+		border-bottom-color: #2a3a5a;
+	}
+
+	:global([data-theme='dark']) select,
+	:global([data-theme='dark']) input[type='number'] {
+		background: #2a3a5a;
+		border-color: #4a5d8a;
+		color: #e0e8f5;
+	}
+</style>

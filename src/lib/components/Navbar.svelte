@@ -3,14 +3,15 @@
 	import { theme } from '$lib/stores/theme';
 	
 	type User = {
-		id: number;
+		id: string;
 		name: string;
 		email: string;
 		sport: string;
+		isAdmin?: boolean;
 	};
 	
 	type NavbarData = {
-		userId: number | null;
+		userId: string | null;
 		user: User | null;
 	};
 	
@@ -58,6 +59,9 @@
 			</button>
 			{#if data.user}
 				<a href="/progress" class="btn-add-progress">+Add {data.user.sport}</a>
+				{#if data.user.isAdmin}
+					<a href="/admin" class="btn-admin">Admin</a>
+				{/if}
 				<a href="/profile" class="user-info">
 					<span class="user-name">{data.user.name}</span>
 				</a>
@@ -185,6 +189,21 @@
 		text-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
 	}
 	
+	.btn-admin {
+		color: #e0e8f5;
+		text-decoration: none;
+		font-weight: 600;
+		padding: 0.5rem 1rem;
+		border-radius: 0.5rem;
+		border: 1px solid rgba(255, 255, 255, 0.25);
+		white-space: nowrap;
+	}
+
+	.btn-admin:hover {
+		background: linear-gradient(135deg, rgba(96, 165, 250, 0.2) 0%, rgba(59, 130, 246, 0.2) 100%);
+		color: #60a5fa;
+	}
+
 	.btn-logout {
 		padding: 0.5rem 1rem;
 		background: linear-gradient(135deg, #dc2626 0%, #b91c1c 100%);
@@ -238,6 +257,7 @@
 		.nav-container {
 			padding: 0.5rem 0.75rem;
 			gap: 0.5rem;
+			flex-wrap: wrap;
 		}
 		
 		.logo {
@@ -245,8 +265,10 @@
 		}
 		
 		.nav-links {
-			gap: 0.5rem;
-			flex-wrap: nowrap;
+			gap: 0.4rem;
+			flex-wrap: wrap;
+			justify-content: flex-end;
+			max-width: 100%;
 		}
 		
 		.nav-links a {
@@ -266,8 +288,16 @@
 		
 		.user-name {
 			font-size: 0.8rem;
+			max-width: 5.5rem;
+			overflow: hidden;
+			text-overflow: ellipsis;
 		}
 		
+		.btn-admin {
+			padding: 0.35rem 0.6rem;
+			font-size: 0.8rem;
+		}
+
 		.btn-logout {
 			padding: 0.35rem 0.6rem;
 			font-size: 0.8rem;
@@ -292,7 +322,8 @@
 		}
 		
 		.nav-links {
-			gap: 0.35rem;
+			gap: 0.3rem;
+			flex-wrap: wrap;
 		}
 		
 		.nav-links a {
@@ -314,6 +345,11 @@
 			font-size: 0.75rem;
 		}
 		
+		.btn-admin {
+			padding: 0.3rem 0.5rem;
+			font-size: 0.75rem;
+		}
+
 		.btn-logout {
 			padding: 0.3rem 0.5rem;
 			font-size: 0.75rem;

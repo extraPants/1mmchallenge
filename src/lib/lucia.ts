@@ -18,7 +18,10 @@ export const lucia = new Lucia(adapter, {
 		return {
 			name: attributes.name,
 			email: attributes.email,
-			sport: attributes.sport
+			sport: attributes.sport,
+			isAdmin: Boolean(attributes.is_admin),
+			groupId: attributes.group_id ?? null,
+			showOnPublicLeaderboard: Boolean(attributes.show_on_public_leaderboard)
 		};
 	}
 });
@@ -31,6 +34,9 @@ declare module 'lucia' {
 			email: string;
 			sport: string;
 			google_id: string | null;
+			is_admin: number;
+			group_id: number | null;
+			show_on_public_leaderboard: number;
 		};
 	}
 }
