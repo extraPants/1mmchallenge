@@ -38,6 +38,25 @@
 	let error = $state('');
 	let success = $state('');
 	let saving = $state(false);
+	let confirming = $state(false);
+	let pendingResets = $state<string[]>([]);
+
+	function changedCommitments(): string[] {
+		const changed: string[] = [];
+		for (const existing of goals) {
+			const row = rows.find((item) => item.activity === existing.activity);
+			const nextTarget =
+				row?.tier === 'custom'
+					? Math.round(Number(row.annualTarget))
+					: row
+						? annualTargetForTier(row.activity, row.tier, year)
+						: 0;
+			if (!row?.optedIn || row.tier !== existing.tier || nextTarget !== existing.annual_target) {
+				changed.push(BODYWEIGHT_ACTIVITY_INFO[existing.activity].label);
+			}
+		}
+		return changed;
+	}
 
 	function onTierChange(row: GoalState) {
 		if (row.tier !== 'custom') {
@@ -45,7 +64,17 @@
 		}
 	}
 
-	async function save() {
+	function requestSave() {
+		const changed = changedCommitments();
+		if (changed.length > 0) {
+			pendingResets = changed;
+			confirming = true;
+			return;
+		}
+		void save(false);
+	}
+
+	async function save(confirmChanges: boolean) {
 		saving = true;
 		error = '';
 		success = '';
@@ -55,6 +84,7 @@
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({
 					year,
+					confirmChanges,
 					goals: rows.map((row) => ({
 						activity: row.activity,
 						optedIn: row.optedIn,
@@ -64,11 +94,17 @@
 				})
 			});
 			const result = await res.json();
+			if (res.status === 409 && result.needsConfirmation) {
+				pendingResets = changedCommitments();
+				confirming = true;
+				return;
+			}
 			if (!res.ok) {
 				error = result.error || 'Failed to save challenges';
 				return;
 			}
 			success = 'Bodyweight challenges saved.';
+			confirming = false;
 			setTimeout(() => window.location.reload(), 800);
 		} catch {
 			error = 'An error occurred. Please try again.';
@@ -119,9 +155,35 @@
 	{/each}
 	{#if error}<div class="error">{error}</div>{/if}
 	{#if success}<div class="success">{success}</div>{/if}
-	<button type="button" class="btn" onclick={save} disabled={saving}>
-		{saving ? 'Saving...' : 'Save bodyweight challenges'}
-	</button>
+	{#if confirming}
+		<div class="confirm-dialog">
+			<p class="confirm-message">
+				Changing or leaving {pendingResets.join(', ')} will delete this year's logged reps for
+				{pendingResets.length === 1 ? 'that activity' : 'those activities'}.
+			</p>
+			<p class="confirm-warning">This cannot be undone.</p>
+			<div class="confirm-buttons">
+				<button type="button" class="btn btn-danger" onclick={() => save(true)} disabled={saving}>
+					{saving ? 'Updating...' : 'Yes, change challenge'}
+				</button>
+				<button
+					type="button"
+					class="btn btn-secondary"
+					onclick={() => {
+						confirming = false;
+						pendingResets = [];
+					}}
+					disabled={saving}
+				>
+					Cancel
+				</button>
+			</div>
+		</div>
+	{:else}
+		<button type="button" class="btn" onclick={requestSave} disabled={saving}>
+			{saving ? 'Saving...' : 'Save bodyweight challenges'}
+		</button>
+	{/if}
 </div>
 
 <style>
@@ -176,6 +238,46 @@
 		cursor: not-allowed;
 	}
 
+	.confirm-dialog {
+		margin-top: 1rem;
+		padding: 1rem;
+		border: 2px solid #002868;
+		border-radius: 0.5rem;
+		background: #f8f9fa;
+	}
+
+	.confirm-message {
+		color: #002868;
+		font-weight: 500;
+		margin-bottom: 0.75rem;
+	}
+
+	.confirm-warning {
+		color: #B22234;
+		font-weight: 600;
+		margin-bottom: 0.75rem;
+	}
+
+	.confirm-buttons {
+		display: flex;
+		gap: 0.75rem;
+		flex-wrap: wrap;
+	}
+
+	.btn-danger,
+	.btn-secondary {
+		width: auto;
+		border: none;
+	}
+
+	.btn-danger {
+		background: #B22234;
+	}
+
+	.btn-secondary {
+		background: #6c757d;
+	}
+
 	.error {
 		background: #ffebee;
 		color: #c62828;
@@ -205,6 +307,15 @@
 	:global([data-theme='dark']) input[type='number'] {
 		background: #2a3a5a;
 		border-color: #4a5d8a;
+		color: #e0e8f5;
+	}
+
+	:global([data-theme='dark']) .confirm-dialog {
+		background: #1a2a3a;
+		border-color: #4a5d8a;
+	}
+
+	:global([data-theme='dark']) .confirm-message {
 		color: #e0e8f5;
 	}
 </style>

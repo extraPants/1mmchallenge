@@ -56,6 +56,17 @@ export const load: PageServerLoad = async (event) => {
 								completedOn: pacing.completedOn,
 								estimatedCompletion: pacing.windows.year.estimatedCompletion,
 								completionDisplay: pacing.windows.year.display,
+								dailyAverage: pacing.windows.year.dailyPace,
+								estimates: {
+									year: pacing.windows.year.estimatedCompletion,
+									month: pacing.windows.month.estimatedCompletion,
+									week: pacing.windows.week.estimatedCompletion
+								},
+								paces: {
+									year: pacing.windows.year.dailyPace,
+									month: pacing.windows.month.dailyPace,
+									week: pacing.windows.week.dailyPace
+								},
 								tier: null as string | null
 							};
 						})
@@ -88,6 +99,17 @@ export const load: PageServerLoad = async (event) => {
 								completedOn: pacing.completedOn,
 								estimatedCompletion: pacing.windows.year.estimatedCompletion,
 								completionDisplay: pacing.windows.year.display,
+								dailyAverage: pacing.windows.year.dailyPace,
+								estimates: {
+									year: pacing.windows.year.estimatedCompletion,
+									month: pacing.windows.month.estimatedCompletion,
+									week: pacing.windows.week.estimatedCompletion
+								},
+								paces: {
+									year: pacing.windows.year.dailyPace,
+									month: pacing.windows.month.dailyPace,
+									week: pacing.windows.week.dailyPace
+								},
 								tier: goal.tier,
 								target: goal.annual_target
 							};

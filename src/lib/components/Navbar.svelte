@@ -58,7 +58,7 @@
 				{/if}
 			</button>
 			{#if data.user}
-				<a href="/progress" class="btn-add-progress">+Add {data.user.sport}</a>
+				<a href="/progress" class="btn-add-progress">+ Log Activity</a>
 				{#if data.user.isAdmin}
 					<a href="/admin" class="btn-admin">Admin</a>
 				{/if}

@@ -94,6 +94,7 @@
 							<th>Progress</th>
 							<th>Total</th>
 							<th>Pace</th>
+							<th>Daily Avg</th>
 							<th>Completion</th>
 						</tr>
 					</thead>
@@ -110,16 +111,19 @@
 									</div>
 								</td>
 								<td class="meters">{user.totalLabel}</td>
-								<td class="avg" class:ahead={user.aheadBehind > 0} class:behind={user.aheadBehind < 0 && !user.completedOn}>
+								<td class="avg" class:ahead={user.aheadBehind > 0} class:togo={user.aheadBehind < 0 && !user.completedOn}>
 									{user.aheadBehindLabel}
+								</td>
+								<td class="avg">
+									{user.dailyAverage ? `${Math.round(user.dailyAverage).toLocaleString()}${data.view === 'meters' ? 'm' : ' reps'}/day` : '—'}
 								</td>
 								<td class="completion">
 									{#if user.completedOn}
 										Done {formatDate(user.completedOn)}
-									{:else if user.estimatedCompletion}
-										Est. {formatDate(user.estimatedCompletion)}
 									{:else}
-										—
+										<div>Year: {user.estimates.year ? formatDate(user.estimates.year) : '—'}</div>
+										<div>30d: {user.estimates.month ? formatDate(user.estimates.month) : '—'}</div>
+										<div>7d: {user.estimates.week ? formatDate(user.estimates.week) : '—'}</div>
 									{/if}
 								</td>
 							</tr>
@@ -152,22 +156,21 @@
 							</div>
 							<div class="card-stat">
 								<div class="card-stat-label">Pace</div>
-								<div class="card-stat-value" class:ahead={user.aheadBehind > 0} class:behind={user.aheadBehind < 0 && !user.completedOn}>
+								<div class="card-stat-value" class:ahead={user.aheadBehind > 0} class:togo={user.aheadBehind < 0 && !user.completedOn}>
 									{user.aheadBehindLabel}
 								</div>
 							</div>
 							<div class="card-stat">
-								<div class="card-stat-label">Completion</div>
+								<div class="card-stat-label">Daily Avg</div>
 								<div class="card-stat-value">
-									{#if user.completedOn}
-										Done {formatDate(user.completedOn)}
-									{:else if user.estimatedCompletion}
-										Est. {formatDate(user.estimatedCompletion)}
-									{:else}
-										—
-									{/if}
+									{user.dailyAverage ? `${Math.round(user.dailyAverage).toLocaleString()}${data.view === 'meters' ? 'm' : ''}/day` : '—'}
 								</div>
 							</div>
+						</div>
+						<div class="card-estimates">
+							<div>Year est. {user.completedOn ? `Done ${formatDate(user.completedOn)}` : user.estimates.year ? formatDate(user.estimates.year) : '—'}</div>
+							<div>30-day est. {user.completedOn ? '—' : user.estimates.month ? formatDate(user.estimates.month) : '—'}</div>
+							<div>7-day est. {user.completedOn ? '—' : user.estimates.week ? formatDate(user.estimates.week) : '—'}</div>
 						</div>
 					</a>
 				{/each}
@@ -367,8 +370,17 @@
 		color: #1b7a3a !important;
 	}
 
-	.behind {
-		color: #B22234 !important;
+	.togo {
+		color: #002868 !important;
+	}
+
+	.card-estimates {
+		margin-top: 0.85rem;
+		display: grid;
+		gap: 0.25rem;
+		font-size: 0.85rem;
+		font-weight: 600;
+		color: #002868;
 	}
 
 	table {
@@ -574,7 +586,8 @@
 		color: #7ddea0 !important;
 	}
 
-	:global([data-theme='dark']) .behind {
-		color: #ff6b6b !important;
+	:global([data-theme='dark']) .togo,
+	:global([data-theme='dark']) .card-estimates {
+		color: #e0e8f5 !important;
 	}
 </style>

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { PacingResult } from '$lib/pacing';
+	import { formatEstimateDate, formatPaceRate, type PacingResult } from '$lib/pacing';
 
 	let { pacing, title }: { pacing: PacingResult; title: string } = $props();
 
@@ -15,21 +15,33 @@
 		<div class="progress-fill-large" style="width: {pacing.barPercent}%"></div>
 		<span class="progress-text-large">{pacing.percentage.toFixed(1)}%</span>
 	</div>
-	<div class="ahead-behind" class:ahead={pacing.aheadBehind > 0} class:behind={pacing.aheadBehind < 0 && !pacing.completedOn}>
+	<div class="ahead-behind" class:ahead={pacing.aheadBehind > 0} class:togo={pacing.aheadBehind < 0 && !pacing.completedOn}>
 		{pacing.aheadBehindLabel}
 	</div>
 	<div class="estimate-list">
 		<div class="estimate-row">
 			<span>Year pace</span>
-			<span>{pacing.windows.year.display}</span>
+			<span>{formatPaceRate(pacing.windows.year.dailyPace, pacing.unit)}</span>
 		</div>
 		<div class="estimate-row">
-			<span>Last 30 days</span>
-			<span>{pacing.windows.month.display}</span>
+			<span>Year estimate</span>
+			<span>{formatEstimateDate(pacing.windows.year)}</span>
 		</div>
 		<div class="estimate-row">
-			<span>Last 7 days</span>
-			<span>{pacing.windows.week.display}</span>
+			<span>Last 30 days pace</span>
+			<span>{formatPaceRate(pacing.windows.month.dailyPace, pacing.unit)}</span>
+		</div>
+		<div class="estimate-row">
+			<span>Last 30 days estimate</span>
+			<span>{formatEstimateDate(pacing.windows.month)}</span>
+		</div>
+		<div class="estimate-row">
+			<span>Last 7 days pace</span>
+			<span>{formatPaceRate(pacing.windows.week.dailyPace, pacing.unit)}</span>
+		</div>
+		<div class="estimate-row">
+			<span>Last 7 days estimate</span>
+			<span>{formatEstimateDate(pacing.windows.week)}</span>
 		</div>
 	</div>
 </div>
@@ -95,8 +107,8 @@
 		color: #1b7a3a;
 	}
 
-	.ahead-behind.behind {
-		color: #B22234;
+	.ahead-behind.togo {
+		color: #002868;
 	}
 
 	.estimate-list {
@@ -143,8 +155,8 @@
 		color: #7ddea0;
 	}
 
-	:global([data-theme='dark']) .ahead-behind.behind {
-		color: #ff6b6b;
+	:global([data-theme='dark']) .ahead-behind.togo {
+		color: #e0e8f5;
 	}
 
 	:global([data-theme='dark']) .estimate-row span:first-child {

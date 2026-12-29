@@ -395,10 +395,15 @@
 		{/each}
 	</div>
 
-	<div class="form-section">
-		<h2>Optional bodyweight challenges ({data.currentYear})</h2>
-		<BodyweightGoals year={data.currentYear} goals={data.goals} />
-	</div>
+	{#if data.isFirstEntryOfYear}
+		<div class="form-section">
+			<h2>Optional bodyweight challenges ({data.currentYear})</h2>
+			<p class="sport">You can choose optional bodyweight challenges with your first entry of the year. After that, change them in User Preferences.</p>
+			<BodyweightGoals year={data.currentYear} goals={data.goals} />
+		</div>
+	{:else if data.goals.length === 0}
+		<p class="sport">Optional bodyweight challenges can be added in <a href="/profile">User Preferences</a>.</p>
+	{/if}
 
 	{#if data.goals.length > 0}
 		<div class="form-section">

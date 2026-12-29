@@ -52,9 +52,27 @@ export function formatAheadBehind(delta: number, unit: PaceUnit): string {
 	const rounded = Math.round(delta);
 	const abs = Math.abs(rounded).toLocaleString();
 	const suffix = unit === 'm' ? 'm' : ' reps';
-	if (rounded > 0) return `+${abs}${suffix} ahead`;
-	if (rounded < 0) return `-${abs}${suffix} behind`;
-	return 'On schedule';
+	if (rounded > 0) return `${abs}${suffix} ahead`;
+	if (rounded < 0) return `${abs}${suffix} to go`;
+	return 'On pace';
+}
+
+export function formatPaceRate(dailyPace: number | null, unit: PaceUnit): string {
+	if (dailyPace == null || dailyPace <= 0) return '—';
+	return unit === 'm'
+		? `${Math.round(dailyPace).toLocaleString()} m/day`
+		: `${Math.round(dailyPace).toLocaleString()} reps/day`;
+}
+
+export function formatEstimateDate(window: PaceWindowResult): string {
+	if (window.status === 'completed' && window.estimatedCompletion) {
+		return `Completed ${formatIsoDate(window.estimatedCompletion)}`;
+	}
+	if (window.status === 'projected' && window.estimatedCompletion) {
+		return formatIsoDate(window.estimatedCompletion);
+	}
+	if (window.status === 'no_activity') return 'No recent activity';
+	return '—';
 }
 
 export function goalReachedOnAmount(entries: AmountEntry[], target: number): string | null {

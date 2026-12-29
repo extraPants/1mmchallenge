@@ -34,8 +34,8 @@ assert(pacing.proRatedTarget === expectedProRated, 'pro-rated target should use 
 assert(pacing.aheadBehind === 35000 - expectedProRated, 'ahead/behind should compare YTD vs pro-rated');
 assert(pacing.windows.year.status === 'projected', 'year pace should project when there is activity');
 assert(pacing.windows.week.status === 'projected', 'week pace should project from last 7 days');
-assert(formatAheadBehind(420, 'reps') === '+420 reps ahead', 'ahead label');
-assert(formatAheadBehind(-12500, 'm') === '-12,500m behind', 'behind label');
+assert(formatAheadBehind(420, 'reps') === '420 reps ahead', 'ahead label');
+assert(formatAheadBehind(-12500, 'm') === '12,500m to go', 'to-go label');
 
 const emptyWindow = computePacing({
 	entries: [{ entry_date: '2026-01-02', amount: 100 }],
@@ -60,6 +60,8 @@ assert(completed.windows.year.display.startsWith('Completed'), 'completed window
 
 const past = meterPacing([{ entry_date: '2025-06-01', meters: 1000 }], 2025, today);
 assert(past.windows.year.status === 'final', 'past years show final result');
-assert(past.aheadBehindLabel.includes('behind'), 'past year final result');
+assert(past.aheadBehindLabel.includes('to go'), 'past year final result');
+assert(!past.aheadBehindLabel.includes('-'), 'past year label stays positive');
+assert(!pacing.aheadBehindLabel.includes('behind'), 'current pace label stays positive');
 
 console.log('pacing tests passed');
