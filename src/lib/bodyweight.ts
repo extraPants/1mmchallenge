@@ -64,3 +64,20 @@ export function activityLabel(activity: BodyweightActivity): string {
 export function formatReps(value: number): string {
 	return `${Math.round(value).toLocaleString()} reps`;
 }
+
+export function dailyTargetForGoal(
+	goal: { activity: BodyweightActivity; tier: BodyweightTier; annual_target: number },
+	year: number
+): number {
+	if (goal.tier === 'custom') {
+		return goal.annual_target / daysInYear(year);
+	}
+	return BODYWEIGHT_ACTIVITY_INFO[goal.activity].daily[goal.tier];
+}
+
+export function setSizeForGoal(
+	goal: { activity: BodyweightActivity; tier: BodyweightTier; annual_target: number },
+	year: number
+): number {
+	return Math.max(1, Math.round(dailyTargetForGoal(goal, year) / 3));
+}
