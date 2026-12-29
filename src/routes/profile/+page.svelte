@@ -161,6 +161,10 @@
 
 	<div class="section">
 		<h2>Bodyweight challenges ({data.year})</h2>
+		<p class="warning">
+			⚠️ Warning: Changing a committed bodyweight goal or tier, or opting out of an activity, will
+			delete all current-year entries for that activity.
+		</p>
 		<BodyweightGoals year={data.year} goals={data.goals} />
 	</div>
 	
