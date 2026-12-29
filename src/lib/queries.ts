@@ -125,6 +125,29 @@ export function getBodyweightAmountEntries(
 	return rows.map((row) => ({ entry_date: row.entry_date, amount: row.reps }));
 }
 
+export function getAggregateBodyweightEntriesForUsers(
+	userIds: string[],
+	year: number
+): Map<string, AmountEntry[]> {
+	const map = new Map<string, AmountEntry[]>();
+	if (userIds.length === 0) return map;
+	const placeholders = userIds.map(() => '?').join(',');
+	const rows = db
+		.prepare(
+			`SELECT user_id, entry_date, SUM(reps) as reps FROM bodyweight_entries
+			 WHERE strftime('%Y', entry_date) = ? AND user_id IN (${placeholders})
+			 GROUP BY user_id, entry_date
+			 ORDER BY entry_date ASC`
+		)
+		.all(String(year), ...userIds) as Array<{ user_id: string; entry_date: string; reps: number }>;
+	for (const row of rows) {
+		const list = map.get(row.user_id) ?? [];
+		list.push({ entry_date: row.entry_date, amount: row.reps });
+		map.set(row.user_id, list);
+	}
+	return map;
+}
+
 export function getBodyweightAmountEntriesForUsers(
 	userIds: string[],
 	year: number,
