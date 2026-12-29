@@ -6,7 +6,7 @@ A SvelteKit web application for tracking progress towards a 1 million meter chal
 
 ### Authentication
 - **Signup/Login**: Email and password authentication with secure password hashing (bcryptjs)
-- **Google OAuth**: Sign in with Google account
+- **Google OAuth**: Sign in with Google account. If that email already has a password account, Google is linked only after the existing password is confirmed.
 - **Session Management**: Secure session-based authentication using Lucia
 
 ### Leaderboard

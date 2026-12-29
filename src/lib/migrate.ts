@@ -52,6 +52,15 @@ export function applyChallengeMigrations(db: Database, adminEmailsRaw?: string):
 			created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
 			FOREIGN KEY (user_id) REFERENCES users(id)
 		);
+
+		CREATE TABLE IF NOT EXISTS google_link_pending (
+			id TEXT PRIMARY KEY,
+			user_id TEXT NOT NULL,
+			google_id TEXT NOT NULL,
+			email TEXT NOT NULL,
+			expires_at INTEGER NOT NULL,
+			FOREIGN KEY (user_id) REFERENCES users(id)
+		);
 	`);
 
 	const addedAdmin = addColumnIfMissing(db, 'users', 'is_admin', 'INTEGER NOT NULL DEFAULT 0');

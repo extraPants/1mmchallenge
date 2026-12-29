@@ -4,9 +4,11 @@
 	let email = $state('');
 	let password = $state('');
 	let error = $state(
-		page.url.searchParams.get('error')
-			? 'Google sign-in could not be completed. Use a verified Google email that is not linked to a different account.'
-			: ''
+		page.url.searchParams.get('error') === 'link'
+			? 'Google sign-in needs the password for the existing account before those accounts can be connected.'
+			: page.url.searchParams.get('error')
+				? 'Google sign-in could not be completed. Use a verified Google email that is not linked to a different account.'
+				: ''
 	);
 	let loading = $state(false);
 	
