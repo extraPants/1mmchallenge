@@ -9,7 +9,7 @@
 	import BodyweightGoals from '$lib/components/BodyweightGoals.svelte';
 	import {
 		activityLabel,
-		setSizeForGoal,
+		dailyGoalForGoal,
 		type BodyweightActivity
 	} from '$lib/bodyweight';
 
@@ -66,7 +66,7 @@
 	const today = $derived(getEasternDate());
 	const sportName = $derived(displaySport(sport || data.user.sport));
 	const selectedGoal = $derived(data.goals.find((goal) => goal.activity === selectedActivity));
-	const setSize = $derived(selectedGoal ? setSizeForGoal(selectedGoal, data.currentYear) : 0);
+	const dailyGoal = $derived(selectedGoal ? dailyGoalForGoal(selectedGoal, data.currentYear) : 0);
 	const whenLabel = $derived(
 		whenCustomized ? `${date === today ? 'Today' : formatShortDate(date)} · ${formatClock(time)}` : 'Today · Now'
 	);
@@ -148,9 +148,9 @@
 		return Number.isFinite(value) && value > 0 ? value : 0;
 	}
 
-	function fillOrAddSet() {
+	function fillOrAddDailyGoal() {
 		const current = currentReps();
-		reps = String(current > 0 ? current + setSize : setSize);
+		reps = String(current > 0 ? current + dailyGoal : dailyGoal);
 	}
 
 	function addReps(amount: number) {
@@ -473,7 +473,7 @@
 				/>
 			</div>
 			<div class="chip-row" aria-label="Quick rep amounts">
-				<button type="button" class="chip" onclick={fillOrAddSet}>{setSize} · 1 set</button>
+				<button type="button" class="chip" onclick={fillOrAddDailyGoal}>{dailyGoal} · Daily goal</button>
 				<button type="button" class="chip" onclick={() => addReps(5)}>+5</button>
 				<button type="button" class="chip" onclick={() => addReps(10)}>+10</button>
 				<button type="button" class="chip" onclick={() => addReps(15)}>+15</button>

@@ -100,9 +100,9 @@ export function dailyTargetForGoal(
 	return dailyRepsForAnnualTarget(annualTargetForTier(goal.activity, goal.tier, year), year);
 }
 
-export function setSizeForGoal(
+export function dailyGoalForGoal(
 	goal: { activity: BodyweightActivity; tier: BodyweightTier; annual_target: number },
 	year: number
 ): number {
-	return Math.max(1, Math.round(dailyTargetForGoal(goal, year) / 3));
+	return Math.max(1, Math.round(dailyTargetForGoal(goal, year)));
 }

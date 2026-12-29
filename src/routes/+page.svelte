@@ -24,7 +24,7 @@
 
 <div class="container">
 	<h1>1 Million Meter Challenge</h1>
-	<p class="subtitle">Track your progress towards 1 million meters!</p>
+	<p class="subtitle">Track your progress towards 1 million meters and annual bodyweight rep goals!</p>
 
 	{#if data.awaitingGroup}
 		<div class="notice">

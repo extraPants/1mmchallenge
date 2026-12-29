@@ -3,7 +3,7 @@ import {
 	approxDailyReps,
 	formatCustomDailyPreview,
 	formatTierOption,
-	setSizeForGoal
+	dailyGoalForGoal
 } from '../src/lib/bodyweight.ts';
 
 function assertEqual(actual: number | string, expected: number | string, label: string) {
@@ -25,11 +25,11 @@ assertEqual(
 	'custom daily preview'
 );
 
-assertEqual(setSizeForGoal({ activity: 'burpees', tier: 'starter', annual_target: 5000 }, 2026), 5, 'burpees starter set');
-assertEqual(setSizeForGoal({ activity: 'burpees', tier: 'standard', annual_target: 10000 }, 2026), 9, 'burpees standard set');
-assertEqual(setSizeForGoal({ activity: 'burpees', tier: 'stretch', annual_target: 15000 }, 2026), 14, 'burpees stretch set');
-assertEqual(setSizeForGoal({ activity: 'squats', tier: 'stretch', annual_target: 20000 }, 2026), 18, 'squats stretch set');
-assertEqual(setSizeForGoal({ activity: 'pushups', tier: 'custom', annual_target: 3650 }, 2026), 3, 'custom daily/3 set');
-assertEqual(setSizeForGoal({ activity: 'burpees', tier: 'starter', annual_target: 3285 }, 2026), 3, 'legacy starter set still uses stored annual target');
+assertEqual(dailyGoalForGoal({ activity: 'burpees', tier: 'starter', annual_target: 5000 }, 2026), 14, 'burpees starter daily goal');
+assertEqual(dailyGoalForGoal({ activity: 'burpees', tier: 'standard', annual_target: 10000 }, 2026), 27, 'burpees standard daily goal');
+assertEqual(dailyGoalForGoal({ activity: 'burpees', tier: 'stretch', annual_target: 15000 }, 2026), 41, 'burpees stretch daily goal');
+assertEqual(dailyGoalForGoal({ activity: 'squats', tier: 'stretch', annual_target: 20000 }, 2026), 55, 'squats stretch daily goal');
+assertEqual(dailyGoalForGoal({ activity: 'pushups', tier: 'custom', annual_target: 3650 }, 2026), 10, 'custom daily goal');
+assertEqual(dailyGoalForGoal({ activity: 'burpees', tier: 'starter', annual_target: 3285 }, 2026), 9, 'legacy starter daily goal still uses stored annual target');
 
-console.log('bodyweight set-size checks passed');
+console.log('bodyweight daily-goal checks passed');
