@@ -1,7 +1,7 @@
 import type { PageServerLoad } from './$types';
 import { getUserId } from '$lib/auth';
 import { getEasternDate } from '$lib/timezone';
-import { meterPacing, computePacing } from '$lib/pacing';
+import { meterPacing, computePacing, formatPaceRate } from '$lib/pacing';
 import { BODYWEIGHT_ACTIVITIES, activityLabel } from '$lib/bodyweight';
 import { getViewer, getGroupName, listLeaderboardUsers } from '$lib/access';
 import {
@@ -61,8 +61,9 @@ export const load: PageServerLoad = async (event) => {
 						barPercent: activityPacing.barPercent,
 						aheadBehindLabel: activityPacing.aheadBehindLabel,
 						aheadBehind: activityPacing.aheadBehind,
+						remainingLabel: activityPacing.remainingLabel,
 						completedOn: activityPacing.completedOn,
-						dailyAverage: activityPacing.windows.year.dailyPace,
+						paceLabel: formatPaceRate(activityPacing.dailyAverage, 'reps'),
 						estimates: {
 							year: activityPacing.windows.year.estimatedCompletion,
 							month: activityPacing.windows.month.estimatedCompletion,
@@ -82,8 +83,9 @@ export const load: PageServerLoad = async (event) => {
 				barPercent: pacing.barPercent,
 				aheadBehindLabel: pacing.aheadBehindLabel,
 				aheadBehind: pacing.aheadBehind,
+				remainingLabel: pacing.remainingLabel,
 				completedOn: pacing.completedOn,
-				dailyAverage: pacing.windows.year.dailyPace,
+				paceLabel: formatPaceRate(pacing.dailyAverage, 'm'),
 				estimates: {
 					year: pacing.windows.year.estimatedCompletion,
 					month: pacing.windows.month.estimatedCompletion,

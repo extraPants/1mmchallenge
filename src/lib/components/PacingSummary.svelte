@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { formatEstimateDate, formatPaceRate, type PacingResult } from '$lib/pacing';
+	import { formatEstimateDate, formatIsoDate, formatPaceRate, type PacingResult } from '$lib/pacing';
 
 	let { pacing, title }: { pacing: PacingResult; title: string } = $props();
 
@@ -15,35 +15,72 @@
 		<div class="progress-fill-large" style="width: {pacing.barPercent}%"></div>
 		<span class="progress-text-large">{pacing.percentage.toFixed(1)}%</span>
 	</div>
-	<div class="ahead-behind" class:ahead={pacing.aheadBehind > 0} class:togo={pacing.aheadBehind < 0 && !pacing.completedOn}>
-		{pacing.aheadBehindLabel}
-	</div>
-	<div class="estimate-list">
-		<div class="estimate-row">
-			<span>Year pace</span>
-			<span>{formatPaceRate(pacing.windows.year.dailyPace, pacing.unit)}</span>
+
+	{#if pacing.completedOn}
+		<div class="stat-grid">
+			<div>
+				<div class="stat-label">Total</div>
+				<div class="stat-value">{formatTotal(pacing.total)}</div>
+			</div>
+			<div>
+				<div class="stat-label">Daily average</div>
+				<div class="stat-value">{formatPaceRate(pacing.dailyAverage, pacing.unit)}</div>
+			</div>
+			<div>
+				<div class="stat-label">Completed</div>
+				<div class="stat-value">{formatIsoDate(pacing.completedOn)}</div>
+			</div>
 		</div>
-		<div class="estimate-row">
-			<span>Year estimate</span>
-			<span>{formatEstimateDate(pacing.windows.year)}</span>
+	{:else}
+		<div class="stat-grid">
+			<div>
+				<div class="stat-label">Total</div>
+				<div class="stat-value">{formatTotal(pacing.total)}</div>
+				<div class="stat-note">{pacing.remainingLabel}</div>
+			</div>
+			<div>
+				<div class="stat-label">Pace</div>
+				<div class="stat-value">{formatPaceRate(pacing.dailyAverage, pacing.unit)}</div>
+				<div
+					class="stat-note"
+					class:ahead={pacing.aheadBehind > 0}
+					class:togo={pacing.aheadBehind < 0}
+				>
+					{pacing.aheadBehindLabel}
+				</div>
+			</div>
+			<div>
+				<div class="stat-label">Estimated completion</div>
+				<div class="stat-value">{formatEstimateDate(pacing.windows.year)}</div>
+			</div>
 		</div>
-		<div class="estimate-row">
-			<span>Last 30 days pace</span>
-			<span>{formatPaceRate(pacing.windows.month.dailyPace, pacing.unit)}</span>
+		<div class="estimate-list">
+			<div class="estimate-row">
+				<span>Year pace</span>
+				<span>{formatPaceRate(pacing.windows.year.dailyPace, pacing.unit)}</span>
+			</div>
+			<div class="estimate-row">
+				<span>Year estimate</span>
+				<span>{formatEstimateDate(pacing.windows.year)}</span>
+			</div>
+			<div class="estimate-row">
+				<span>Last 30 days pace</span>
+				<span>{formatPaceRate(pacing.windows.month.dailyPace, pacing.unit)}</span>
+			</div>
+			<div class="estimate-row">
+				<span>Last 30 days estimate</span>
+				<span>{formatEstimateDate(pacing.windows.month)}</span>
+			</div>
+			<div class="estimate-row">
+				<span>Last 7 days pace</span>
+				<span>{formatPaceRate(pacing.windows.week.dailyPace, pacing.unit)}</span>
+			</div>
+			<div class="estimate-row">
+				<span>Last 7 days estimate</span>
+				<span>{formatEstimateDate(pacing.windows.week)}</span>
+			</div>
 		</div>
-		<div class="estimate-row">
-			<span>Last 30 days estimate</span>
-			<span>{formatEstimateDate(pacing.windows.month)}</span>
-		</div>
-		<div class="estimate-row">
-			<span>Last 7 days pace</span>
-			<span>{formatPaceRate(pacing.windows.week.dailyPace, pacing.unit)}</span>
-		</div>
-		<div class="estimate-row">
-			<span>Last 7 days estimate</span>
-			<span>{formatEstimateDate(pacing.windows.week)}</span>
-		</div>
-	</div>
+	{/if}
 </div>
 
 <style>
@@ -97,18 +134,34 @@
 		z-index: 1;
 	}
 
-	.ahead-behind {
-		font-weight: 700;
+	.stat-grid {
+		display: grid;
+		grid-template-columns: repeat(3, 1fr);
+		gap: 0.65rem;
 		margin-bottom: 0.85rem;
+	}
+
+	.stat-label {
+		font-size: 0.72rem;
+		color: #666;
+		margin-bottom: 0.15rem;
+	}
+
+	.stat-value {
+		font-weight: 700;
+		color: #002868;
+		font-size: 0.92rem;
+	}
+
+	.stat-note {
+		margin-top: 0.15rem;
+		font-size: 0.75rem;
+		font-weight: 600;
 		color: #002868;
 	}
 
-	.ahead-behind.ahead {
+	.stat-note.ahead {
 		color: #1b7a3a;
-	}
-
-	.ahead-behind.togo {
-		color: #002868;
 	}
 
 	.estimate-list {
@@ -145,20 +198,18 @@
 	}
 
 	:global([data-theme='dark']) .pacing-total,
-	:global([data-theme='dark']) .ahead-behind,
+	:global([data-theme='dark']) .stat-value,
+	:global([data-theme='dark']) .stat-note,
 	:global([data-theme='dark']) .estimate-row,
 	:global([data-theme='dark']) .estimate-row span:last-child {
 		color: #e0e8f5;
 	}
 
-	:global([data-theme='dark']) .ahead-behind.ahead {
+	:global([data-theme='dark']) .stat-note.ahead {
 		color: #7ddea0;
 	}
 
-	:global([data-theme='dark']) .ahead-behind.togo {
-		color: #e0e8f5;
-	}
-
+	:global([data-theme='dark']) .stat-label,
 	:global([data-theme='dark']) .estimate-row span:first-child {
 		color: #a8b8d8;
 	}
@@ -170,5 +221,11 @@
 
 	:global([data-theme='dark']) .progress-text-large {
 		color: #ffffff;
+	}
+
+	@media (max-width: 520px) {
+		.stat-grid {
+			grid-template-columns: 1fr;
+		}
 	}
 </style>

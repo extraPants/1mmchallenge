@@ -25,6 +25,9 @@ export type PacingResult = {
 	proRatedTarget: number;
 	aheadBehind: number;
 	aheadBehindLabel: string;
+	dailyAverage: number | null;
+	remaining: number;
+	remainingLabel: string;
 	completedOn: string | null;
 	percentage: number;
 	barPercent: number;
@@ -52,16 +55,25 @@ export function formatAheadBehind(delta: number, unit: PaceUnit): string {
 	const rounded = Math.round(delta);
 	const abs = Math.abs(rounded).toLocaleString();
 	const suffix = unit === 'm' ? 'm' : ' reps';
-	if (rounded > 0) return `${abs}${suffix} ahead`;
-	if (rounded < 0) return `${abs}${suffix} to go`;
+	if (rounded > 0) return `${abs}${suffix} ahead of pace`;
+	if (rounded < 0) return `${abs}${suffix} to catch pace`;
 	return 'On pace';
 }
 
 export function formatPaceRate(dailyPace: number | null, unit: PaceUnit): string {
 	if (dailyPace == null || dailyPace <= 0) return '—';
 	return unit === 'm'
-		? `${Math.round(dailyPace).toLocaleString()} m/day`
+		? `${Math.round(dailyPace).toLocaleString()}m/day`
 		: `${Math.round(dailyPace).toLocaleString()} reps/day`;
+}
+
+export function formatRemainingToGoal(total: number, target: number, unit: PaceUnit): string {
+	const remaining = Math.max(0, Math.round(target - total));
+	if (remaining <= 0) return 'Goal reached';
+	if (unit === 'm' && target === GOAL_METERS) {
+		return `${remaining.toLocaleString()}m to 1M`;
+	}
+	return unit === 'm' ? `${remaining.toLocaleString()}m left` : `${remaining.toLocaleString()} reps left`;
 }
 
 export function formatEstimateDate(window: PaceWindowResult): string {
@@ -114,10 +126,7 @@ function noActivityWindow(): PaceWindowResult {
 }
 
 function projectedWindow(dailyPace: number, estimatedCompletion: string | null, unit: PaceUnit): PaceWindowResult {
-	const paceLabel =
-		unit === 'm'
-			? `${Math.round(dailyPace).toLocaleString()} m/day`
-			: `${Math.round(dailyPace).toLocaleString()} reps/day`;
+	const paceLabel = formatPaceRate(dailyPace, unit);
 	return {
 		dailyPace,
 		estimatedCompletion,
@@ -189,12 +198,14 @@ export function computePacing(options: {
 				: projectedWindow(weekPace, estimateFromPace(total, target, weekPace, today), unit);
 	}
 
+	const averageDays = completedOn ? dayOfYear(completedOn) : elapsedDays;
+	const dailyAverage = averageDays > 0 && total > 0 ? total / averageDays : null;
+	const remaining = Math.max(0, target - total);
+	const remainingLabel = formatRemainingToGoal(total, target, unit);
 	const aheadBehindLabel = completedOn
 		? `Completed ${formatIsoDate(completedOn)}`
 		: isPastYear
-			? total >= target
-				? 'Completed'
-				: formatAheadBehind(total - target, unit)
+			? remainingLabel
 			: formatAheadBehind(aheadBehind, unit);
 
 	return {
@@ -207,6 +218,9 @@ export function computePacing(options: {
 		proRatedTarget,
 		aheadBehind,
 		aheadBehindLabel,
+		dailyAverage,
+		remaining,
+		remainingLabel,
 		completedOn,
 		percentage,
 		barPercent: Math.min(100, percentage),

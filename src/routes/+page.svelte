@@ -5,9 +5,23 @@
 	let { data }: { data: PageData } = $props();
 	let expanded = $state<Record<string, boolean>>({});
 
+	type BoardStats = {
+		totalLabel: string;
+		remainingLabel: string;
+		paceLabel: string;
+		aheadBehindLabel: string;
+		aheadBehind: number;
+		completedOn: string | null;
+		estimates: { year: string | null; month: string | null; week: string | null };
+	};
+
 	function formatDate(isoDate: string): string {
 		const [year, month, day] = isoDate.split('-').map(Number);
-		return new Date(year, month - 1, day).toLocaleDateString();
+		return `${month}/${day}/${year}`;
+	}
+
+	function displaySport(sport: string): string {
+		return sport === 'Run_Walk_int' ? 'Run/Walk' : sport;
 	}
 
 	function switchBoard(board: 'public' | 'group') {
@@ -22,6 +36,19 @@
 
 	function challengeLabel(count: number): string {
 		return count === 1 ? '1 bodyweight challenge' : `${count} bodyweight challenges`;
+	}
+
+	function estimateLine(item: BoardStats): string {
+		if (item.completedOn) return `Done ${formatDate(item.completedOn)}`;
+		const year = item.estimates.year ? formatDate(item.estimates.year) : '—';
+		return year;
+	}
+
+	function windowLine(item: BoardStats): string {
+		if (item.completedOn) return '';
+		const month = item.estimates.month ? formatDate(item.estimates.month) : '—';
+		const week = item.estimates.week ? formatDate(item.estimates.week) : '—';
+		return `30d ${month} · 7d ${week}`;
 	}
 </script>
 
@@ -71,7 +98,6 @@
 							<th>Progress</th>
 							<th>Total</th>
 							<th>Pace</th>
-							<th>Daily Avg</th>
 							<th>Completion</th>
 						</tr>
 					</thead>
@@ -92,27 +118,34 @@
 										</button>
 									{/if}
 								</td>
-								<td class="sport">{user.sport}</td>
+								<td class="sport">{displaySport(user.sport)}</td>
 								<td class="progress">
 									<div class="progress-bar">
 										<div class="progress-fill" style="width: {user.barPercent}%"></div>
 										<span class="progress-text">{user.percentage.toFixed(1)}%</span>
 									</div>
 								</td>
-								<td class="meters">{user.totalLabel}</td>
-								<td class="avg" class:ahead={user.aheadBehind > 0} class:togo={user.aheadBehind < 0 && !user.completedOn}>
-									{user.aheadBehindLabel}
+								<td class="meters">
+									<div>{user.totalLabel}</div>
+									{#if !user.completedOn}
+										<div class="stat-note">{user.remainingLabel}</div>
+									{/if}
 								</td>
 								<td class="avg">
-									{user.dailyAverage ? `${Math.round(user.dailyAverage).toLocaleString()}m/day` : '—'}
+									{#if user.completedOn}
+										<div class="stat-kicker">Daily avg</div>
+									{/if}
+									<div>{user.paceLabel}</div>
+									{#if !user.completedOn}
+										<div class="stat-note" class:ahead={user.aheadBehind > 0} class:togo={user.aheadBehind < 0}>
+											{user.aheadBehindLabel}
+										</div>
+									{/if}
 								</td>
 								<td class="completion">
-									{#if user.completedOn}
-										Done {formatDate(user.completedOn)}
-									{:else}
-										<div>Year: {user.estimates.year ? formatDate(user.estimates.year) : '—'}</div>
-										<div>30d: {user.estimates.month ? formatDate(user.estimates.month) : '—'}</div>
-										<div>7d: {user.estimates.week ? formatDate(user.estimates.week) : '—'}</div>
+									<div>{estimateLine(user)}</div>
+									{#if windowLine(user)}
+										<div class="stat-note">{windowLine(user)}</div>
 									{/if}
 								</td>
 							</tr>
@@ -128,20 +161,27 @@
 												<span class="progress-text">{challenge.percentage.toFixed(1)}%</span>
 											</div>
 										</td>
-										<td class="meters">{challenge.totalLabel}</td>
-										<td class="avg" class:ahead={challenge.aheadBehind > 0} class:togo={challenge.aheadBehind < 0 && !challenge.completedOn}>
-											{challenge.aheadBehindLabel}
+										<td class="meters">
+											<div>{challenge.totalLabel}</div>
+											{#if !challenge.completedOn}
+												<div class="stat-note">{challenge.remainingLabel}</div>
+											{/if}
 										</td>
 										<td class="avg">
-											{challenge.dailyAverage ? `${Math.round(challenge.dailyAverage).toLocaleString()} reps/day` : '—'}
+											{#if challenge.completedOn}
+												<div class="stat-kicker">Daily avg</div>
+											{/if}
+											<div>{challenge.paceLabel}</div>
+											{#if !challenge.completedOn}
+												<div class="stat-note" class:ahead={challenge.aheadBehind > 0} class:togo={challenge.aheadBehind < 0}>
+													{challenge.aheadBehindLabel}
+												</div>
+											{/if}
 										</td>
 										<td class="completion">
-											{#if challenge.completedOn}
-												Done {formatDate(challenge.completedOn)}
-											{:else}
-												<div>Year: {challenge.estimates.year ? formatDate(challenge.estimates.year) : '—'}</div>
-												<div>30d: {challenge.estimates.month ? formatDate(challenge.estimates.month) : '—'}</div>
-												<div>7d: {challenge.estimates.week ? formatDate(challenge.estimates.week) : '—'}</div>
+											<div>{estimateLine(challenge)}</div>
+											{#if windowLine(challenge)}
+												<div class="stat-note">{windowLine(challenge)}</div>
 											{/if}
 										</td>
 									</tr>
@@ -159,15 +199,12 @@
 							<span class="card-rank">#{index + 1}</span>
 							<div class="card-name-sport">
 								<a href="/user/{user.id}" class="card-name">{user.name}</a>
-								<div class="card-sport">{user.sport}</div>
+								<div class="card-sport">{displaySport(user.sport)}</div>
 							</div>
 						</div>
-						<div class="card-progress">
-							<div class="card-progress-label">Progress</div>
-							<div class="progress-bar">
-								<div class="progress-fill" style="width: {user.barPercent}%"></div>
-								<span class="progress-text">{user.percentage.toFixed(1)}%</span>
-							</div>
+						<div class="progress-bar">
+							<div class="progress-fill" style="width: {user.barPercent}%"></div>
+							<span class="progress-text">{user.percentage.toFixed(1)}%</span>
 						</div>
 						<div class="card-stats">
 							<div class="card-stat">
@@ -175,23 +212,21 @@
 								<div class="card-stat-value">{user.totalLabel}</div>
 							</div>
 							<div class="card-stat">
-								<div class="card-stat-label">Pace</div>
-								<div class="card-stat-value" class:ahead={user.aheadBehind > 0} class:togo={user.aheadBehind < 0 && !user.completedOn}>
-									{user.aheadBehindLabel}
-								</div>
+								<div class="card-stat-label">{user.completedOn ? 'Daily avg' : 'Pace'}</div>
+								<div class="card-stat-value">{user.paceLabel}</div>
 							</div>
 							<div class="card-stat">
-								<div class="card-stat-label">Daily Avg</div>
-								<div class="card-stat-value">
-									{user.dailyAverage ? `${Math.round(user.dailyAverage).toLocaleString()}m/day` : '—'}
-								</div>
+								<div class="card-stat-label">{user.completedOn ? 'Completed' : 'Est. completion'}</div>
+								<div class="card-stat-value">{estimateLine(user)}</div>
 							</div>
 						</div>
-						<div class="card-estimates">
-							<div>Year est. {user.completedOn ? `Done ${formatDate(user.completedOn)}` : user.estimates.year ? formatDate(user.estimates.year) : '—'}</div>
-							<div>30-day est. {user.completedOn ? '—' : user.estimates.month ? formatDate(user.estimates.month) : '—'}</div>
-							<div>7-day est. {user.completedOn ? '—' : user.estimates.week ? formatDate(user.estimates.week) : '—'}</div>
-						</div>
+						{#if !user.completedOn}
+							<div class="card-notes">
+								<span>{user.remainingLabel}</span>
+								<span class:ahead={user.aheadBehind > 0} class:togo={user.aheadBehind < 0}>{user.aheadBehindLabel}</span>
+								{#if windowLine(user)}<span>{windowLine(user)}</span>{/if}
+							</div>
+						{/if}
 						{#if user.bodyweight.length > 0}
 							<button
 								type="button"
@@ -210,17 +245,27 @@
 												<div class="progress-fill" style="width: {challenge.barPercent}%"></div>
 												<span class="progress-text">{challenge.percentage.toFixed(1)}%</span>
 											</div>
-											<div class="sub-meta">
-												<span>{challenge.totalLabel}</span>
-												<span class:ahead={challenge.aheadBehind > 0} class:togo={challenge.aheadBehind < 0 && !challenge.completedOn}>
-													{challenge.aheadBehindLabel}
-												</span>
+											<div class="card-stats sub-stats">
+												<div class="card-stat">
+													<div class="card-stat-label">Total</div>
+													<div class="card-stat-value">{challenge.totalLabel}</div>
+												</div>
+												<div class="card-stat">
+													<div class="card-stat-label">{challenge.completedOn ? 'Daily avg' : 'Pace'}</div>
+													<div class="card-stat-value">{challenge.paceLabel}</div>
+												</div>
+												<div class="card-stat">
+													<div class="card-stat-label">{challenge.completedOn ? 'Completed' : 'Est. completion'}</div>
+													<div class="card-stat-value">{estimateLine(challenge)}</div>
+												</div>
 											</div>
-											<div class="card-estimates">
-												<div>Year est. {challenge.completedOn ? `Done ${formatDate(challenge.completedOn)}` : challenge.estimates.year ? formatDate(challenge.estimates.year) : '—'}</div>
-												<div>30-day est. {challenge.completedOn ? '—' : challenge.estimates.month ? formatDate(challenge.estimates.month) : '—'}</div>
-												<div>7-day est. {challenge.completedOn ? '—' : challenge.estimates.week ? formatDate(challenge.estimates.week) : '—'}</div>
-											</div>
+											{#if !challenge.completedOn}
+												<div class="card-notes">
+													<span>{challenge.remainingLabel}</span>
+													<span class:ahead={challenge.aheadBehind > 0} class:togo={challenge.aheadBehind < 0}>{challenge.aheadBehindLabel}</span>
+													{#if windowLine(challenge)}<span>{windowLine(challenge)}</span>{/if}
+												</div>
+											{/if}
 										</div>
 									{/each}
 								</div>
@@ -237,23 +282,22 @@
 	.container {
 		max-width: 1200px;
 		margin: 0 auto;
-		padding: 1rem;
+		padding: 0.75rem;
 	}
 
 	h1 {
 		text-align: center;
-		font-size: 2rem;
-		margin-bottom: 0.5rem;
+		font-size: 1.55rem;
+		margin-bottom: 0.25rem;
 		color: #002868;
 		font-weight: 700;
-		text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.1);
 	}
 
 	.subtitle {
 		text-align: center;
-		font-size: 1rem;
+		font-size: 0.9rem;
 		color: #B22234;
-		margin-bottom: 1.5rem;
+		margin-bottom: 0.85rem;
 		font-weight: 500;
 	}
 
@@ -261,22 +305,22 @@
 		background: #fff3cd;
 		border: 1px solid #ffc107;
 		color: #856404;
-		padding: 0.85rem 1rem;
+		padding: 0.7rem 0.85rem;
 		border-radius: 0.5rem;
-		margin-bottom: 1rem;
+		margin-bottom: 0.75rem;
 		font-weight: 500;
 	}
 
 	.switcher {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0.5rem;
+		gap: 0.4rem;
 		justify-content: center;
-		margin-bottom: 1rem;
+		margin-bottom: 0.7rem;
 	}
 
 	.switcher-btn {
-		padding: 0.45rem 0.85rem;
+		padding: 0.35rem 0.75rem;
 		border-radius: 999px;
 		border: 1px solid #002868;
 		background: white;
@@ -292,35 +336,21 @@
 
 	.empty {
 		text-align: center;
-		padding: 2rem 1rem;
+		padding: 1.25rem 1rem;
 		color: #002868;
-	}
-
-	@media (min-width: 768px) {
-		.container {
-			padding: 2rem;
-		}
-
-		h1 {
-			font-size: 3rem;
-		}
-
-		.subtitle {
-			font-size: 1.25rem;
-		}
 	}
 
 	.leaderboard {
 		background: white;
 		border-radius: 0.5rem;
 		box-shadow: 0 4px 12px rgba(0, 40, 104, 0.2);
-		padding: 1rem;
+		padding: 0.7rem;
 		border: 2px solid #002868;
 	}
 
 	.leaderboard h2 {
-		font-size: 1.5rem;
-		margin-bottom: 1rem;
+		font-size: 1.15rem;
+		margin-bottom: 0.65rem;
 		color: #002868;
 		text-align: center;
 		font-weight: 700;
@@ -339,22 +369,21 @@
 		display: block;
 		background: #f9f9f9;
 		border: 1px solid #e0e8f5;
-		border-radius: 0.5rem;
-		padding: 1rem;
-		margin-bottom: 1rem;
+		border-radius: 0.45rem;
+		padding: 0.55rem 0.65rem 0.6rem;
+		margin-bottom: 0.5rem;
 		text-decoration: none;
 		color: inherit;
-		transition: all 0.2s ease;
 	}
 
 	.expand-btn {
-		margin-top: 0.4rem;
-		padding: 0.2rem 0;
+		margin-top: 0.3rem;
+		padding: 0;
 		border: none;
 		background: none;
 		color: #002868;
 		font-weight: 600;
-		font-size: 0.8rem;
+		font-size: 0.75rem;
 		cursor: pointer;
 	}
 
@@ -365,116 +394,116 @@
 	.sub-name {
 		font-weight: 600;
 		color: #002868;
+		font-size: 0.85rem;
 	}
 
 	.sub-tier {
-		font-size: 0.75rem;
+		font-size: 0.7rem;
 		color: #B22234;
 		text-transform: capitalize;
 		font-weight: 500;
 	}
 
 	.sub-bar {
-		height: 18px;
+		height: 14px;
 	}
 
 	.sub-list {
-		margin-top: 0.75rem;
+		margin-top: 0.45rem;
 		display: grid;
-		gap: 0.75rem;
+		gap: 0.4rem;
 	}
 
 	.sub-card {
-		padding: 0.75rem;
+		padding: 0.45rem 0.5rem;
 		border: 1px solid #e0e8f5;
-		border-radius: 0.45rem;
+		border-radius: 0.4rem;
 		background: white;
 	}
 
-	.sub-meta {
-		display: flex;
-		justify-content: space-between;
-		gap: 0.75rem;
-		margin-top: 0.5rem;
-		font-size: 0.85rem;
-		font-weight: 600;
-		color: #002868;
+	.sub-stats {
+		margin-top: 0.35rem;
 	}
 
 	a.card-name {
 		text-decoration: none;
 	}
 
-	.leaderboard-card:hover {
-		background: #e0e8f5;
-		border-color: #002868;
-		transform: translateY(-2px);
-		box-shadow: 0 4px 12px rgba(0, 40, 104, 0.2);
-	}
-
 	.card-header {
 		display: flex;
 		align-items: center;
-		gap: 1rem;
-		margin-bottom: 1rem;
+		gap: 0.55rem;
+		margin-bottom: 0.4rem;
 	}
 
 	.card-rank {
-		font-size: 1.5rem;
+		font-size: 1rem;
 		font-weight: 700;
 		color: #002868;
-		min-width: 2.5rem;
-		text-align: center;
+		min-width: 1.8rem;
 	}
 
 	.card-name-sport {
 		flex: 1;
+		display: flex;
+		justify-content: space-between;
+		align-items: baseline;
+		gap: 0.5rem;
 	}
 
 	.card-name {
-		font-size: 1.125rem;
+		font-size: 0.98rem;
 		font-weight: 600;
 		color: #002868;
-		margin-bottom: 0.25rem;
 	}
 
 	.card-sport {
-		font-size: 0.875rem;
+		font-size: 0.75rem;
 		color: #B22234;
 		text-transform: capitalize;
-	}
-
-	.card-progress {
-		margin-bottom: 1rem;
-	}
-
-	.card-progress-label {
-		font-size: 0.875rem;
-		color: #666;
-		margin-bottom: 0.5rem;
-		font-weight: 500;
 	}
 
 	.card-stats {
 		display: grid;
 		grid-template-columns: repeat(3, 1fr);
-		gap: 1rem;
+		gap: 0.4rem;
+		margin-top: 0.4rem;
 	}
 
 	.card-stat {
-		text-align: center;
+		text-align: left;
 	}
 
-	.card-stat-label {
-		font-size: 0.75rem;
+	.card-stat-label,
+	.stat-kicker {
+		font-size: 0.68rem;
 		color: #666;
-		margin-bottom: 0.25rem;
+		margin-bottom: 0.08rem;
 	}
 
 	.card-stat-value {
-		font-size: 0.875rem;
-		font-weight: 600;
+		font-size: 0.8rem;
+		font-weight: 700;
 		color: #002868;
+		line-height: 1.2;
+	}
+
+	.stat-note {
+		margin-top: 0.08rem;
+		font-size: 0.68rem;
+		font-weight: 600;
+		color: #44557a;
+		line-height: 1.2;
+	}
+
+	.card-notes {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.2rem 0.65rem;
+		margin-top: 0.28rem;
+		font-size: 0.7rem;
+		font-weight: 600;
+		color: #44557a;
 	}
 
 	.ahead {
@@ -485,37 +514,9 @@
 		color: #002868 !important;
 	}
 
-	.card-estimates {
-		margin-top: 0.85rem;
-		display: grid;
-		gap: 0.25rem;
-		font-size: 0.85rem;
-		font-weight: 600;
-		color: #002868;
-	}
-
 	table {
 		width: 100%;
 		border-collapse: collapse;
-	}
-
-	@media (min-width: 768px) {
-		.leaderboard {
-			padding: 2rem;
-		}
-
-		.leaderboard h2 {
-			font-size: 2rem;
-			margin-bottom: 1.5rem;
-		}
-
-		.table-container {
-			display: block;
-		}
-
-		.card-container {
-			display: none;
-		}
 	}
 
 	thead {
@@ -523,16 +524,19 @@
 	}
 
 	th {
-		padding: 1rem;
+		padding: 0.55rem 0.6rem;
 		text-align: left;
 		font-weight: 600;
 		color: #ffffff;
 		border-bottom: 2px solid #B22234;
+		font-size: 0.85rem;
 	}
 
 	td {
-		padding: 1rem;
+		padding: 0.5rem 0.6rem;
 		border-bottom: 1px solid #e0e8f5;
+		vertical-align: top;
+		font-size: 0.88rem;
 	}
 
 	tbody tr:hover {
@@ -541,13 +545,10 @@
 
 	.clickable-row {
 		cursor: pointer;
-		transition: background-color 0.2s ease;
 	}
 
 	.clickable-row:hover {
 		background-color: #e0e8f5 !important;
-		transform: scale(1.01);
-		box-shadow: 0 2px 8px rgba(0, 40, 104, 0.15);
 	}
 
 	.rank {
@@ -565,15 +566,15 @@
 	}
 
 	.progress {
-		min-width: 200px;
+		min-width: 140px;
 	}
 
 	.progress-bar {
 		position: relative;
 		width: 100%;
-		height: 24px;
+		height: 18px;
 		background-color: #e0e8f5;
-		border-radius: 12px;
+		border-radius: 9px;
 		overflow: hidden;
 		border: 1px solid #002868;
 	}
@@ -589,19 +590,49 @@
 		top: 50%;
 		left: 50%;
 		transform: translate(-50%, -50%);
-		font-size: 0.75rem;
+		font-size: 0.68rem;
 		font-weight: 600;
 		color: #333;
 		z-index: 1;
 	}
 
-	.meters {
-		font-weight: 500;
-	}
-
+	.meters,
 	.avg,
 	.completion {
-		color: #666;
+		color: #002868;
+		font-weight: 600;
+	}
+
+	@media (min-width: 768px) {
+		.container {
+			padding: 1.5rem;
+		}
+
+		h1 {
+			font-size: 2.4rem;
+		}
+
+		.subtitle {
+			font-size: 1.1rem;
+			margin-bottom: 1.25rem;
+		}
+
+		.leaderboard {
+			padding: 1.15rem;
+		}
+
+		.leaderboard h2 {
+			font-size: 1.5rem;
+			margin-bottom: 0.9rem;
+		}
+
+		.table-container {
+			display: block;
+		}
+
+		.card-container {
+			display: none;
+		}
 	}
 
 	:global([data-theme='dark']) .leaderboard {
@@ -639,7 +670,10 @@
 		color: white;
 	}
 
-	:global([data-theme='dark']) td {
+	:global([data-theme='dark']) td,
+	:global([data-theme='dark']) .meters,
+	:global([data-theme='dark']) .avg,
+	:global([data-theme='dark']) .completion {
 		border-bottom-color: #2a3a5a;
 		color: #e0e8f5;
 	}
@@ -661,11 +695,6 @@
 		color: #ffffff;
 	}
 
-	:global([data-theme='dark']) .avg,
-	:global([data-theme='dark']) .completion {
-		color: #a0b4d0;
-	}
-
 	:global([data-theme='dark']) .leaderboard-card {
 		background: #2a3a5a;
 		border-color: #4a5d8a;
@@ -675,8 +704,7 @@
 	:global([data-theme='dark']) .card-name,
 	:global([data-theme='dark']) .card-stat-value,
 	:global([data-theme='dark']) .expand-btn,
-	:global([data-theme='dark']) .sub-name,
-	:global([data-theme='dark']) .sub-meta {
+	:global([data-theme='dark']) .sub-name {
 		color: #e0e8f5;
 	}
 
@@ -686,16 +714,15 @@
 		border-color: #4a5d8a;
 	}
 
-	:global([data-theme='dark']) .sub-tier {
-		color: #ff6b6b;
-	}
-
+	:global([data-theme='dark']) .sub-tier,
 	:global([data-theme='dark']) .card-sport {
 		color: #ff6b6b;
 	}
 
-	:global([data-theme='dark']) .card-progress-label,
-	:global([data-theme='dark']) .card-stat-label {
+	:global([data-theme='dark']) .card-stat-label,
+	:global([data-theme='dark']) .stat-kicker,
+	:global([data-theme='dark']) .stat-note,
+	:global([data-theme='dark']) .card-notes {
 		color: #a0b4d0;
 	}
 
@@ -710,8 +737,7 @@
 		color: #7ddea0 !important;
 	}
 
-	:global([data-theme='dark']) .togo,
-	:global([data-theme='dark']) .card-estimates {
+	:global([data-theme='dark']) .togo {
 		color: #e0e8f5 !important;
 	}
 </style>
