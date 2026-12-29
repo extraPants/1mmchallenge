@@ -133,7 +133,7 @@ Production deployments such as `1mm.extrapants.com` never insert sample users by
 
 To load realistic preview data into an empty database, set `SEED_DEMO_DATA=1` and start the app, or run a seed after pointing `DATABASE_PATH` at a throwaway file. The seed creates Dads, Moms, and Kids groups, public and hidden users, meter history, and optional bodyweight logs. Demo logins use password `demo1234`, including admin `admin@demo.local` and member `ben.cole@demo.local`.
 
-A Grok Build preview host also seeds an empty database automatically so the private preview has sample data. That path is separate from the live production site.
+A Grok Build preview host also seeds an empty database automatically so the private preview has sample data. That host cannot keep SQLite files across restarts, so the preview reseeds the sample set when the server starts again. That path is separate from the live production site.
 
 ### Admin bootstrap
 

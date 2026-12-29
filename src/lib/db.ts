@@ -5,7 +5,10 @@ import { normalizeEmail } from './email';
 import { applyChallengeMigrations } from './migrate';
 import { seedDemoData, shouldSeedDemoData } from './seed-demo';
 
-const db = new Database(env.DATABASE_PATH || (dev ? 'dev.db' : 'prod.db'));
+const publishedPreview = Boolean(env.CURSOR_APP_ID);
+const db = new Database(
+	env.DATABASE_PATH || (publishedPreview ? '/tmp/1mm-challenge.db' : dev ? 'dev.db' : 'prod.db')
+);
 
 // Initialize database schema
 db.exec(`
