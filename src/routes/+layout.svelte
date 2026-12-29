@@ -25,6 +25,15 @@
 	<main class="main-content">
 		{@render children()}
 	</main>
+	<footer class="site-footer">
+		<a href="/release-notes">Release Notes</a>
+		<span class="footer-sep" aria-hidden="true">·</span>
+		<span>
+			An
+			<a href="https://extrapants.com" target="_blank" rel="noopener noreferrer">extraPants.com</a>
+			webapp
+		</span>
+	</footer>
 </div>
 
 <style>
@@ -57,5 +66,43 @@
 	
 	.main-content {
 		flex: 1;
+	}
+
+	.site-footer {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		align-items: center;
+		gap: 0.35rem 0.55rem;
+		padding: 0.7rem 0.85rem 0.95rem;
+		color: #5b6b88;
+		font-size: 0.78rem;
+		text-align: center;
+	}
+
+	.site-footer a {
+		color: #002868;
+		font-weight: 600;
+		text-decoration: none;
+	}
+
+	.site-footer a:hover {
+		text-decoration: underline;
+	}
+
+	.footer-sep {
+		color: #8aa0c8;
+	}
+
+	:global([data-theme='dark']) .site-footer {
+		color: #a0b4d0;
+	}
+
+	:global([data-theme='dark']) .site-footer a {
+		color: #e0e8f5;
+	}
+
+	:global([data-theme='dark']) .footer-sep {
+		color: #6d82a8;
 	}
 </style>
