@@ -3,8 +3,8 @@ import type { PageServerLoad, Actions } from './$types';
 import db from '$lib/db';
 import { getUserId } from '$lib/auth';
 import { combineEasternDateTime, getEasternDate } from '$lib/timezone';
-import { meterPacing, computePacing } from '$lib/pacing';
-import { getBodyweightAmountEntries, getBodyweightEntries, getBodyweightGoals, getMeterEntriesForYear } from '$lib/queries';
+import { loadAthleteInsights } from '$lib/dashboard';
+import { getBodyweightEntries, getBodyweightGoals } from '$lib/queries';
 import { getViewer } from '$lib/access';
 
 export const load: PageServerLoad = async (event) => {
@@ -14,12 +14,13 @@ export const load: PageServerLoad = async (event) => {
 		throw redirect(302, '/login');
 	}
 
-	const user = db.prepare('SELECT id, name, email, sport FROM users WHERE id = ?').get(userId) as
+	const user = db.prepare('SELECT id, name, email, sport, group_id FROM users WHERE id = ?').get(userId) as
 		| {
 				id: string;
 				name: string;
 				email: string;
 				sport: string;
+				group_id: number | null;
 		  }
 		| undefined;
 
@@ -49,37 +50,35 @@ export const load: PageServerLoad = async (event) => {
 		created_at: string;
 	}>;
 
-	const yearEntries = getMeterEntriesForYear(userId, currentYear);
-	const pacing = meterPacing(yearEntries, currentYear, today);
+	const insights = loadAthleteInsights(user, currentYear, today);
 	const goals = getBodyweightGoals(userId, currentYear);
 	const bodyweightEntries = getBodyweightEntries(userId, { limit: 50 });
-	const bodyweightPacing = goals.map((goal) => ({
-		activity: goal.activity,
-		tier: goal.tier,
-		pacing: computePacing({
-			entries: getBodyweightAmountEntries(userId, currentYear, goal.activity),
-			target: goal.annual_target,
-			year: currentYear,
-			today,
-			unit: 'reps'
-		})
-	}));
-
 	const viewer = getViewer(userId);
 
 	return {
 		user,
 		entries,
-		totalMeters: pacing.total,
-		percentage: pacing.percentage,
-		barPercent: pacing.barPercent,
+		totalMeters: insights.pacing.total,
+		percentage: insights.pacing.percentage,
+		barPercent: insights.pacing.barPercent,
 		currentYear,
-		pacing,
+		pacing: insights.pacing,
 		isFirstEntryOfYear,
 		goals,
 		bodyweightEntries,
-		bodyweightPacing,
-		awaitingGroup: Boolean(viewer && viewer.group_id == null)
+		bodyweightPacing: insights.bodyweightPacing,
+		awaitingGroup: Boolean(viewer && viewer.group_id == null),
+		groupName: insights.groupName,
+		cohortLabel: insights.cohortLabel,
+		hasBodyweightComparison: insights.hasBodyweightComparison,
+		meterComparisons: insights.meterComparisons,
+		repComparisons: insights.repComparisons,
+		meterMonthly: insights.meterMonthly,
+		meterWeekly: insights.meterWeekly,
+		repMonthly: insights.repMonthly,
+		repWeekly: insights.repWeekly,
+		neededLabel: insights.neededLabel,
+		paceLabel: insights.paceLabel
 	};
 };
 

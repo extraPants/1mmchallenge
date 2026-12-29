@@ -56,6 +56,7 @@ export const load: PageServerLoad = async (event) => {
 						label: activityLabel(goal.activity),
 						tier: goal.tier,
 						total: activityPacing.total,
+						target: activityPacing.target,
 						totalLabel: `${activityPacing.total.toLocaleString()} reps`,
 						percentage: activityPacing.percentage,
 						barPercent: activityPacing.barPercent,

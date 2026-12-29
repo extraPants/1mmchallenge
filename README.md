@@ -146,7 +146,7 @@ If `ADMIN_EMAILS` is unset and the database has no admin yet, the earliest exist
 1. **Sign Up**: Visit `/signup` to create an account with your name, email, password, and sport
 2. **Log In**: Visit `/login` to sign in, or use "Continue with Google" for OAuth
 3. **View Leaderboard**: The home page (`/`) displays the current year leaderboard
-4. **Log Progress**: Visit `/progress` to log meters or miles and any opted-in bodyweight reps from one mobile-friendly Log Activity card. Bodyweight challenge selection stays in User Preferences, or on the first entry of the year.
+4. **Log Progress**: Visit `/progress` to log meters or miles and any opted-in bodyweight reps from one mobile-friendly Log Activity card. Below that card, `/progress` shows the same compact pacing summary, group bests, monthly/weekly chart, and recent activity used on user detail pages. Bodyweight challenge selection stays in User Preferences, or on the first entry of the year.
 5. **View User Details**: Click on any visible user in the leaderboard to see their detailed progress by year
 6. **Manage Profile**: Click on your name in the navbar to access profile settings
 7. **Admin**: Admins see an Admin link in the navbar and can open `/admin`

@@ -3,7 +3,9 @@
 	import { untrack } from 'svelte';
 	import type { PageData } from './$types';
 	import { formatEasternDateTime, getEasternDate, getEasternTime } from '$lib/timezone';
-	import PacingSummary from '$lib/components/PacingSummary.svelte';
+	import CompactSummary from '$lib/components/CompactSummary.svelte';
+	import GroupBests from '$lib/components/GroupBests.svelte';
+	import ProgressChart from '$lib/components/ProgressChart.svelte';
 	import BodyweightGoals from '$lib/components/BodyweightGoals.svelte';
 	import {
 		activityLabel,
@@ -50,7 +52,7 @@
 	let saving = $state(false);
 	let recentFilter = $state<RecentFilter>('all');
 	let showAllRecent = $state(false);
-	const RECENT_PREVIEW_COUNT = 8;
+	const RECENT_PREVIEW_COUNT = 5;
 
 	let editingKey = $state<string | null>(null);
 	let editMeters = $state('');
@@ -535,24 +537,32 @@
 		<p class="hint center">Optional bodyweight challenges can be added in <a href="/profile">User Preferences</a>.</p>
 	{/if}
 
-	<section class="pacing-section">
-		<h2>Your Pacing</h2>
-		<div class="stats">
-			<details class="pacing-details" open>
-				<summary>1M meters ({data.currentYear} · {sportName})</summary>
-				<PacingSummary pacing={data.pacing} title={`1M meters (${data.currentYear} · ${sportName})`} />
-			</details>
-			{#each data.bodyweightPacing as item}
-				<details class="pacing-details" open>
-					<summary>{activityLabel(item.activity)} ({data.currentYear} · {item.tier})</summary>
-					<PacingSummary
-						pacing={item.pacing}
-						title={`${activityLabel(item.activity)} (${data.currentYear} · ${item.tier})`}
-					/>
-				</details>
-			{/each}
-		</div>
-	</section>
+	<CompactSummary
+		title={data.user.name}
+		meta={`${data.groupName ?? 'Public'} · ${sportName} · ${data.currentYear}`}
+		pacing={data.pacing}
+		paceLabel={data.paceLabel}
+		neededLabel={data.neededLabel}
+		bodyweightPacing={data.bodyweightPacing}
+		year={data.currentYear}
+		{sportName}
+	/>
+
+	<GroupBests
+		cohortLabel={data.cohortLabel}
+		groupName={data.groupName}
+		meterComparisons={data.meterComparisons}
+		repComparisons={data.repComparisons}
+		hasBodyweightComparison={data.hasBodyweightComparison}
+	/>
+
+	<ProgressChart
+		meterMonthly={data.meterMonthly}
+		meterWeekly={data.meterWeekly}
+		repMonthly={data.repMonthly}
+		repWeekly={data.repWeekly}
+		hasBodyweightComparison={data.hasBodyweightComparison}
+	/>
 
 	<section class="recent-section">
 		<h2>Recent Activity</h2>
@@ -574,44 +584,7 @@
 		{/if}
 
 		{#if filteredRecent.length > 0}
-			<div class="table-container">
-				<table>
-					<thead>
-						<tr>
-							<th>Date</th>
-							<th>Time (ET)</th>
-							<th>Activity</th>
-							<th>Amount</th>
-							<th>Actions</th>
-						</tr>
-					</thead>
-					<tbody>
-						{#each visibleRecent as item}
-							{@const displayTime = displayWhen(item)}
-							{#if editingKey === item.key}
-								<tr class="editing-row">
-									<td colspan="5">
-										{@render editForm(item)}
-									</td>
-								</tr>
-							{:else}
-								<tr>
-									<td>{formatShortDate(displayTime.date)}</td>
-									<td>{displayTime.time}</td>
-									<td><span class="activity-tag">{item.activityLabel}</span></td>
-									<td>{item.amountLabel}</td>
-									<td class="actions-cell">
-										<button type="button" onclick={() => startEdit(item)} class="btn-edit">Edit</button>
-										<button type="button" onclick={() => deleteItem(item)} class="btn-delete">Delete</button>
-									</td>
-								</tr>
-							{/if}
-						{/each}
-					</tbody>
-				</table>
-			</div>
-
-			<div class="card-container">
+			<div class="entry-list">
 				{#each visibleRecent as item}
 					{@const displayTime = displayWhen(item)}
 					{#if editingKey === item.key}
@@ -620,15 +593,12 @@
 						</div>
 					{:else}
 						<div class="entry-card">
-							<div class="entry-card-header">
-								<div class="entry-date-time">
+							<div class="entry-card-main">
+								<div>
 									<div class="entry-date">{formatShortDate(displayTime.date)}</div>
-									<div class="entry-time">{displayTime.time} ET</div>
+									<div class="entry-time">{displayTime.time} ET · {item.activityLabel}</div>
 								</div>
-								<div class="entry-amount">
-									<span class="activity-tag">{item.activityLabel}</span>
-									<div class="entry-meters">{item.amountLabel}</div>
-								</div>
+								<div class="entry-amount">{item.amountLabel}</div>
 							</div>
 							<div class="entry-actions">
 								<button type="button" onclick={() => startEdit(item)} class="btn-edit">Edit</button>
@@ -642,7 +612,7 @@
 			<p class="no-entries">No entries yet. Log your first activity above.</p>
 		{/if}
 		{#if filteredRecent.length > RECENT_PREVIEW_COUNT}
-			<button type="button" class="btn btn-secondary show-more" onclick={() => (showAllRecent = !showAllRecent)}>
+			<button type="button" class="show-more" onclick={() => (showAllRecent = !showAllRecent)}>
 				{showAllRecent ? 'Show fewer entries' : `Show all ${filteredRecent.length} entries`}
 			</button>
 		{/if}
@@ -713,9 +683,9 @@
 
 <style>
 	.container {
-		max-width: 900px;
+		max-width: 760px;
 		margin: 0 auto;
-		padding: 0.85rem 0.85rem 2rem;
+		padding: 0.75rem 0.7rem 1.5rem;
 	}
 
 	h1 {
@@ -768,14 +738,20 @@
 	}
 
 	.log-card,
-	.recent-section,
-	.pacing-section {
+	.recent-section {
 		background: white;
 		padding: 1rem;
 		border-radius: 0.75rem;
 		box-shadow: 0 4px 12px rgba(0, 40, 104, 0.16);
 		margin-bottom: 1rem;
 		border: 2px solid #002868;
+	}
+
+	.recent-section {
+		border-radius: 0.55rem;
+		padding: 0.75rem 0.8rem;
+		margin-bottom: 0.75rem;
+		box-shadow: none;
 	}
 
 	.secondary-card {
@@ -787,6 +763,11 @@
 		margin: 0 0 0.85rem;
 		color: #002868;
 		font-weight: 700;
+	}
+
+	.recent-section h2 {
+		font-size: 1rem;
+		margin: 0;
 	}
 
 	.activity-selector {
@@ -816,7 +797,6 @@
 	}
 
 	.activity-pill,
-	.filter-pill,
 	.chip {
 		border: 2px solid #002868;
 		background: #f4f7fc;
@@ -825,6 +805,19 @@
 		padding: 0.55rem 0.9rem;
 		font-weight: 600;
 		cursor: pointer;
+	}
+
+	.filter-pill,
+	.show-more {
+		border: 1px solid #002868;
+		background: white;
+		color: #002868;
+		border-radius: 999px;
+		padding: 0.28rem 0.7rem;
+		font-weight: 600;
+		font-size: 0.78rem;
+		cursor: pointer;
+		min-height: 36px;
 	}
 
 	.activity-pill.active,
@@ -876,12 +869,18 @@
 		cursor: pointer;
 	}
 
-	.chip-row,
-	.filter-row {
+	.chip-row {
 		display: flex;
 		flex-wrap: wrap;
 		gap: 0.5rem;
 		margin: 0.35rem 0 0.85rem;
+	}
+
+	.filter-row {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.35rem;
+		margin: 0.65rem 0 0;
 	}
 
 	.when-toggle {
@@ -995,101 +994,42 @@
 		border: 2px solid #002868;
 	}
 
-	.stats {
+	.entry-list {
 		display: grid;
-		grid-template-columns: 1fr;
-		gap: 0.75rem;
-	}
-
-	.pacing-details {
-		border: 1px solid #e0e8f5;
-		border-radius: 0.6rem;
-		padding: 0.35rem 0.5rem 0.5rem;
-		background: #f8fbff;
-	}
-
-	.pacing-details summary {
-		min-height: 44px;
-		display: flex;
-		align-items: center;
-		font-weight: 700;
-		color: #002868;
-		cursor: pointer;
-	}
-
-	.pacing-details :global(.pacing-card) {
-		box-shadow: none;
-		border: none;
-		padding: 0.5rem 0.25rem 0.25rem;
-		background: transparent;
-	}
-
-	.pacing-details :global(.pacing-title) {
-		display: none;
-	}
-
-	.table-container {
-		display: none;
-		overflow-x: auto;
-	}
-
-	.card-container {
-		display: block;
+		gap: 0.55rem;
+		margin-top: 0.65rem;
 	}
 
 	.entry-card {
-		background: #f9f9f9;
+		background: #f8fbff;
 		border: 1px solid #e0e8f5;
-		border-radius: 0.6rem;
-		padding: 0.7rem 0.8rem;
-		margin-bottom: 0.55rem;
+		border-radius: 0.45rem;
+		padding: 0.55rem 0.65rem;
 	}
 
-	.entry-card-header {
+	.entry-card-main {
 		display: flex;
 		justify-content: space-between;
-		align-items: flex-start;
-		gap: 0.75rem;
-		margin-bottom: 0.45rem;
+		align-items: baseline;
+		gap: 0.6rem;
 	}
 
-	.entry-date {
-		font-size: 1rem;
-		font-weight: 600;
+	.entry-date,
+	.entry-amount {
+		font-weight: 700;
 		color: #002868;
 	}
 
 	.entry-time {
-		font-size: 0.875rem;
-		color: #666;
-	}
-
-	.entry-amount {
-		text-align: right;
-	}
-
-	.entry-meters {
-		font-size: 1.125rem;
-		font-weight: 700;
-		color: #002868;
-		margin-top: 0.25rem;
-	}
-
-	.activity-tag {
-		display: inline-block;
-		background: #e8eef8;
-		color: #002868;
-		border-radius: 999px;
-		padding: 0.15rem 0.55rem;
-		font-size: 0.8rem;
-		font-weight: 700;
+		font-size: 0.75rem;
+		color: #5b6b88;
 	}
 
 	.entry-actions,
-	.actions-cell,
 	.edit-actions {
 		display: flex;
 		gap: 0.5rem;
+		margin-top: 0.45rem;
 	}
 
 	.btn-edit,
@@ -1104,7 +1044,8 @@
 
 	.show-more {
 		width: 100%;
-		margin-top: 0.5rem;
+		margin-top: 0.6rem;
+		border-radius: 0.45rem;
 	}
 
 	.btn-edit {
@@ -1115,28 +1056,6 @@
 	.btn-delete {
 		background-color: #B22234;
 		color: white;
-	}
-
-	table {
-		width: 100%;
-		border-collapse: collapse;
-	}
-
-	thead {
-		background: linear-gradient(90deg, #002868 0%, #1a4a8a 100%);
-	}
-
-	th {
-		padding: 0.75rem;
-		text-align: left;
-		font-weight: 600;
-		color: #ffffff;
-		border-bottom: 2px solid #B22234;
-	}
-
-	td {
-		padding: 0.75rem;
-		border-bottom: 1px solid #e0e8f5;
 	}
 
 	.no-entries {
@@ -1169,27 +1088,13 @@
 			font-size: 2.2rem;
 		}
 
-		.log-card,
-		.recent-section,
-		.pacing-section {
+		.log-card {
 			padding: 1.5rem;
 			margin-bottom: 1.5rem;
 		}
 
 		.when-fields {
 			grid-template-columns: 1fr 1fr;
-		}
-
-		.stats {
-			grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-		}
-
-		.table-container {
-			display: block;
-		}
-
-		.card-container {
-			display: none;
 		}
 
 		.btn-edit,
@@ -1203,8 +1108,7 @@
 	:global([data-theme='dark']) h2,
 	:global([data-theme='dark']) label,
 	:global([data-theme='dark']) .entry-date,
-	:global([data-theme='dark']) .entry-meters,
-	:global([data-theme='dark']) .pacing-details summary,
+	:global([data-theme='dark']) .entry-amount,
 	:global([data-theme='dark']) .edit-form h3,
 	:global([data-theme='dark']) .no-entries {
 		color: #e0e8f5;
@@ -1227,15 +1131,14 @@
 	}
 
 	:global([data-theme='dark']) .log-card,
-	:global([data-theme='dark']) .recent-section,
-	:global([data-theme='dark']) .pacing-section,
-	:global([data-theme='dark']) .pacing-details {
+	:global([data-theme='dark']) .recent-section {
 		background: #1e2749;
 		border-color: #4a5d8a;
 	}
 
 	:global([data-theme='dark']) .activity-pill,
 	:global([data-theme='dark']) .filter-pill,
+	:global([data-theme='dark']) .show-more,
 	:global([data-theme='dark']) .chip,
 	:global([data-theme='dark']) .when-toggle,
 	:global([data-theme='dark']) .unit-toggle button {
@@ -1268,15 +1171,9 @@
 		color: #a0b4d0;
 	}
 
-	:global([data-theme='dark']) .entry-card,
-	:global([data-theme='dark']) .activity-tag {
+	:global([data-theme='dark']) .entry-card {
 		background: #2a3a5a;
 		border-color: #4a5d8a;
-		color: #e0e8f5;
-	}
-
-	:global([data-theme='dark']) td {
-		border-bottom-color: #2a3a5a;
 		color: #e0e8f5;
 	}
 

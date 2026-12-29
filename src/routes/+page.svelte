@@ -101,7 +101,7 @@
 								{#each user.bodyweight as challenge}
 									<div class="bw-strip">
 										<div class="bw-line">
-											<span>{challenge.label} · {challenge.total.toLocaleString()}</span>
+											<span>{challenge.label} · {challenge.total.toLocaleString()} / {challenge.target.toLocaleString()} ({challenge.percentage.toFixed(1)}%)</span>
 											{#if challenge.completedOn}
 												<span class="done">Done {formatDate(challenge.completedOn)} ({challenge.dailyAvgShort})</span>
 											{:else}
@@ -309,12 +309,24 @@
 
 	.bw-line {
 		display: flex;
+		flex-wrap: wrap;
 		justify-content: space-between;
-		gap: 0.5rem;
+		align-items: baseline;
+		gap: 0.15rem 0.5rem;
 		font-size: 0.7rem;
 		font-weight: 600;
 		color: #002868;
 		margin-bottom: 0.18rem;
+	}
+
+	.bw-line span:first-child {
+		min-width: 0;
+		flex: 1 1 11rem;
+	}
+
+	.bw-line span:last-child {
+		white-space: nowrap;
+		margin-left: auto;
 	}
 
 	.bw-bar {
