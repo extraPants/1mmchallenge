@@ -3,6 +3,7 @@
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
+	let expanded = $state<Record<string, boolean>>({});
 
 	function formatDate(isoDate: string): string {
 		const [year, month, day] = isoDate.split('-').map(Number);
@@ -10,24 +11,18 @@
 	}
 
 	function switchBoard(board: 'public' | 'group') {
-		const params = new URLSearchParams();
-		params.set('board', board);
-		if (data.view !== 'meters') params.set('view', data.view);
-		goto(`/?${params.toString()}`);
+		goto(`/?board=${board}`);
 	}
 
-	function switchView(view: string) {
-		const params = new URLSearchParams();
-		params.set('board', data.board);
-		if (view !== 'meters') params.set('view', view);
-		goto(`/?${params.toString()}`);
+	function toggleBodyweight(userId: string, event: Event) {
+		event.preventDefault();
+		event.stopPropagation();
+		expanded[userId] = !expanded[userId];
 	}
 
-	const heading = $derived(
-		data.view === 'meters'
-			? `Leaderboard - ${data.currentYear} Progress`
-			: `${data.activityTabs.find((tab) => tab.id === data.view)?.label ?? 'Bodyweight'} - ${data.currentYear}`
-	);
+	function challengeLabel(count: number): string {
+		return count === 1 ? '1 bodyweight challenge' : `${count} bodyweight challenges`;
+	}
 </script>
 
 <div class="container">
@@ -42,7 +37,7 @@
 	{/if}
 
 	<div class="leaderboard">
-		<h2>{heading}</h2>
+		<h2>Leaderboard - {data.currentYear} Progress</h2>
 
 		{#if data.canViewGroup}
 			<div class="switcher" role="tablist" aria-label="Leaderboard group">
@@ -63,26 +58,8 @@
 			</div>
 		{/if}
 
-		<div class="switcher activity-switcher" role="tablist" aria-label="Challenge view">
-			{#each data.activityTabs as tab}
-				<button
-					class="switcher-btn"
-					class:active={data.view === tab.id}
-					onclick={() => switchView(tab.id)}
-				>
-					{tab.label}
-				</button>
-			{/each}
-		</div>
-
 		{#if data.leaderboard.length === 0}
-			<p class="empty">
-				{#if data.view === 'meters'}
-					No participants to show on this leaderboard yet.
-				{:else}
-					No one on this leaderboard has opted into this activity yet.
-				{/if}
-			</p>
+			<p class="empty">No participants to show on this leaderboard yet.</p>
 		{:else}
 			<div class="table-container">
 				<table>
@@ -90,7 +67,7 @@
 						<tr>
 							<th>Rank</th>
 							<th>Name</th>
-							<th>{data.view === 'meters' ? 'Sport' : 'Tier'}</th>
+							<th>Sport</th>
 							<th>Progress</th>
 							<th>Total</th>
 							<th>Pace</th>
@@ -102,8 +79,20 @@
 						{#each data.leaderboard as user, index}
 							<tr class="clickable-row" onclick={() => (window.location.href = `/user/${user.id}`)}>
 								<td class="rank">#{index + 1}</td>
-								<td class="name">{user.name}</td>
-								<td class="sport">{data.view === 'meters' ? user.sport : (user.tier ?? '—')}</td>
+								<td class="name">
+									<div>{user.name}</div>
+									{#if user.bodyweight.length > 0}
+										<button
+											type="button"
+											class="expand-btn"
+											aria-expanded={Boolean(expanded[user.id])}
+											onclick={(event) => toggleBodyweight(user.id, event)}
+										>
+											{expanded[user.id] ? '▾' : '▸'} {challengeLabel(user.bodyweight.length)}
+										</button>
+									{/if}
+								</td>
+								<td class="sport">{user.sport}</td>
 								<td class="progress">
 									<div class="progress-bar">
 										<div class="progress-fill" style="width: {user.barPercent}%"></div>
@@ -115,7 +104,7 @@
 									{user.aheadBehindLabel}
 								</td>
 								<td class="avg">
-									{user.dailyAverage ? `${Math.round(user.dailyAverage).toLocaleString()}${data.view === 'meters' ? 'm' : ' reps'}/day` : '—'}
+									{user.dailyAverage ? `${Math.round(user.dailyAverage).toLocaleString()}m/day` : '—'}
 								</td>
 								<td class="completion">
 									{#if user.completedOn}
@@ -127,6 +116,37 @@
 									{/if}
 								</td>
 							</tr>
+							{#if expanded[user.id]}
+								{#each user.bodyweight as challenge}
+									<tr class="sub-row">
+										<td></td>
+										<td class="sub-name">{challenge.label}<div class="sub-tier">{challenge.tier}</div></td>
+										<td></td>
+										<td class="progress">
+											<div class="progress-bar sub-bar">
+												<div class="progress-fill" style="width: {challenge.barPercent}%"></div>
+												<span class="progress-text">{challenge.percentage.toFixed(1)}%</span>
+											</div>
+										</td>
+										<td class="meters">{challenge.totalLabel}</td>
+										<td class="avg" class:ahead={challenge.aheadBehind > 0} class:togo={challenge.aheadBehind < 0 && !challenge.completedOn}>
+											{challenge.aheadBehindLabel}
+										</td>
+										<td class="avg">
+											{challenge.dailyAverage ? `${Math.round(challenge.dailyAverage).toLocaleString()} reps/day` : '—'}
+										</td>
+										<td class="completion">
+											{#if challenge.completedOn}
+												Done {formatDate(challenge.completedOn)}
+											{:else}
+												<div>Year: {challenge.estimates.year ? formatDate(challenge.estimates.year) : '—'}</div>
+												<div>30d: {challenge.estimates.month ? formatDate(challenge.estimates.month) : '—'}</div>
+												<div>7d: {challenge.estimates.week ? formatDate(challenge.estimates.week) : '—'}</div>
+											{/if}
+										</td>
+									</tr>
+								{/each}
+							{/if}
 						{/each}
 					</tbody>
 				</table>
@@ -134,12 +154,12 @@
 
 			<div class="card-container">
 				{#each data.leaderboard as user, index}
-					<a href="/user/{user.id}" class="leaderboard-card">
+					<div class="leaderboard-card">
 						<div class="card-header">
 							<span class="card-rank">#{index + 1}</span>
 							<div class="card-name-sport">
-								<div class="card-name">{user.name}</div>
-								<div class="card-sport">{data.view === 'meters' ? user.sport : (user.tier ?? '—')}</div>
+								<a href="/user/{user.id}" class="card-name">{user.name}</a>
+								<div class="card-sport">{user.sport}</div>
 							</div>
 						</div>
 						<div class="card-progress">
@@ -163,7 +183,7 @@
 							<div class="card-stat">
 								<div class="card-stat-label">Daily Avg</div>
 								<div class="card-stat-value">
-									{user.dailyAverage ? `${Math.round(user.dailyAverage).toLocaleString()}${data.view === 'meters' ? 'm' : ''}/day` : '—'}
+									{user.dailyAverage ? `${Math.round(user.dailyAverage).toLocaleString()}m/day` : '—'}
 								</div>
 							</div>
 						</div>
@@ -172,7 +192,41 @@
 							<div>30-day est. {user.completedOn ? '—' : user.estimates.month ? formatDate(user.estimates.month) : '—'}</div>
 							<div>7-day est. {user.completedOn ? '—' : user.estimates.week ? formatDate(user.estimates.week) : '—'}</div>
 						</div>
-					</a>
+						{#if user.bodyweight.length > 0}
+							<button
+								type="button"
+								class="expand-btn"
+								aria-expanded={Boolean(expanded[user.id])}
+								onclick={(event) => toggleBodyweight(user.id, event)}
+							>
+								{expanded[user.id] ? '▾' : '▸'} {challengeLabel(user.bodyweight.length)}
+							</button>
+							{#if expanded[user.id]}
+								<div class="sub-list">
+									{#each user.bodyweight as challenge}
+										<div class="sub-card">
+											<div class="sub-name">{challenge.label} · {challenge.tier}</div>
+											<div class="progress-bar sub-bar">
+												<div class="progress-fill" style="width: {challenge.barPercent}%"></div>
+												<span class="progress-text">{challenge.percentage.toFixed(1)}%</span>
+											</div>
+											<div class="sub-meta">
+												<span>{challenge.totalLabel}</span>
+												<span class:ahead={challenge.aheadBehind > 0} class:togo={challenge.aheadBehind < 0 && !challenge.completedOn}>
+													{challenge.aheadBehindLabel}
+												</span>
+											</div>
+											<div class="card-estimates">
+												<div>Year est. {challenge.completedOn ? `Done ${formatDate(challenge.completedOn)}` : challenge.estimates.year ? formatDate(challenge.estimates.year) : '—'}</div>
+												<div>30-day est. {challenge.completedOn ? '—' : challenge.estimates.month ? formatDate(challenge.estimates.month) : '—'}</div>
+												<div>7-day est. {challenge.completedOn ? '—' : challenge.estimates.week ? formatDate(challenge.estimates.week) : '—'}</div>
+											</div>
+										</div>
+									{/each}
+								</div>
+							{/if}
+						{/if}
+					</div>
 				{/each}
 			</div>
 		{/if}
@@ -291,7 +345,64 @@
 		text-decoration: none;
 		color: inherit;
 		transition: all 0.2s ease;
+	}
+
+	.expand-btn {
+		margin-top: 0.4rem;
+		padding: 0.2rem 0;
+		border: none;
+		background: none;
+		color: #002868;
+		font-weight: 600;
+		font-size: 0.8rem;
 		cursor: pointer;
+	}
+
+	.sub-row {
+		background: #f4f7fd;
+	}
+
+	.sub-name {
+		font-weight: 600;
+		color: #002868;
+	}
+
+	.sub-tier {
+		font-size: 0.75rem;
+		color: #B22234;
+		text-transform: capitalize;
+		font-weight: 500;
+	}
+
+	.sub-bar {
+		height: 18px;
+	}
+
+	.sub-list {
+		margin-top: 0.75rem;
+		display: grid;
+		gap: 0.75rem;
+	}
+
+	.sub-card {
+		padding: 0.75rem;
+		border: 1px solid #e0e8f5;
+		border-radius: 0.45rem;
+		background: white;
+	}
+
+	.sub-meta {
+		display: flex;
+		justify-content: space-between;
+		gap: 0.75rem;
+		margin-top: 0.5rem;
+		font-size: 0.85rem;
+		font-weight: 600;
+		color: #002868;
+	}
+
+	a.card-name {
+		text-decoration: none;
 	}
 
 	.leaderboard-card:hover {
@@ -562,8 +673,21 @@
 
 	:global([data-theme='dark']) .card-rank,
 	:global([data-theme='dark']) .card-name,
-	:global([data-theme='dark']) .card-stat-value {
+	:global([data-theme='dark']) .card-stat-value,
+	:global([data-theme='dark']) .expand-btn,
+	:global([data-theme='dark']) .sub-name,
+	:global([data-theme='dark']) .sub-meta {
 		color: #e0e8f5;
+	}
+
+	:global([data-theme='dark']) .sub-row,
+	:global([data-theme='dark']) .sub-card {
+		background: #243352;
+		border-color: #4a5d8a;
+	}
+
+	:global([data-theme='dark']) .sub-tier {
+		color: #ff6b6b;
 	}
 
 	:global([data-theme='dark']) .card-sport {
