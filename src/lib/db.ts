@@ -390,13 +390,8 @@ try {
 
 applyChallengeMigrations(db, env.ADMIN_EMAILS);
 
-if (
-	shouldSeedDemoData({
-		seedDemoData: env.SEED_DEMO_DATA,
-		cursorAppId: env.CURSOR_APP_ID
-	})
-) {
-	seedDemoData(db);
+if (shouldSeedDemoData({ seedDemoData: env.SEED_DEMO_DATA })) {
+	seedDemoData(db, env.SEED_DEMO_PASSWORD);
 }
 
 export default db;

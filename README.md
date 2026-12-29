@@ -131,9 +131,9 @@ On first startup after this upgrade:
 
 Production deployments such as `1mm.extrapants.com` never insert sample users by default.
 
-To load realistic preview data into an empty database, set `SEED_DEMO_DATA=1` and start the app, or run a seed after pointing `DATABASE_PATH` at a throwaway file. The seed creates Dads, Moms, and Kids groups, public and hidden users, meter history, and optional bodyweight logs. Demo logins use password `demo1234`, including admin `admin@demo.local` and member `ben.cole@demo.local`.
+To load realistic preview data into an empty database, set `SEED_DEMO_DATA=1` and `SEED_DEMO_PASSWORD` in the environment, then start the app. The seed creates Dads, Moms, and Kids groups, public and hidden users, meter history, and optional bodyweight logs. Demo accounts include `admin@demo.local` and `ben.cole@demo.local`. Keep the preview password out of git and out of production.
 
-A Grok Build preview host also seeds an empty database automatically so the private preview has sample data. That host cannot keep SQLite files across restarts, so the preview reseeds the sample set when the server starts again. That path is separate from the live production site.
+A Grok Build preview host cannot keep SQLite files across restarts. Seed it only with the same opt-in environment variables, never by default. That path is separate from the live production site.
 
 ### Admin bootstrap
 

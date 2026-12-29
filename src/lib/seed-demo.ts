@@ -8,7 +8,6 @@ import {
 } from './bodyweight';
 import { combineEasternDateTime, getEasternDate } from './timezone';
 
-export const DEMO_PASSWORD = 'demo1234';
 
 type DemoUser = {
 	id: string;
@@ -215,23 +214,24 @@ function distribute(total: number, dates: string[], today: string, bias: DemoUse
 	return raw;
 }
 
-export function shouldSeedDemoData(options: {
-	seedDemoData?: string;
-	cursorAppId?: string;
-}): boolean {
-	return options.seedDemoData === '1' || Boolean(options.cursorAppId);
+export function shouldSeedDemoData(options: { seedDemoData?: string }): boolean {
+	return options.seedDemoData === '1';
 }
 
-export function seedDemoData(db: Database): boolean {
+export function seedDemoData(db: Database, password: string | undefined): boolean {
 	const userCount = (db.prepare('SELECT COUNT(*) as count FROM users').get() as { count: number }).count;
 	if (userCount > 0) {
+		return false;
+	}
+	if (!password || password.length < 6 || password.length > 128) {
+		console.warn('Demo seed skipped: set SEED_DEMO_PASSWORD to a password of 6-128 characters.');
 		return false;
 	}
 
 	const today = getEasternDate();
 	const year = Number(today.slice(0, 4));
 	const yearStart = `${year}-01-03`;
-	const passwordHash = bcrypt.hashSync(DEMO_PASSWORD, 10);
+	const passwordHash = bcrypt.hashSync(password, 10);
 
 	db.exec('BEGIN TRANSACTION');
 	try {

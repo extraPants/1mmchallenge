@@ -11,7 +11,6 @@ function assert(condition: unknown, message: string): void {
 
 assert(shouldSeedDemoData({}) === false, 'production default must not seed');
 assert(shouldSeedDemoData({ seedDemoData: '1' }) === true, 'SEED_DEMO_DATA=1 enables seed');
-assert(shouldSeedDemoData({ cursorAppId: 'app_preview' }) === true, 'Grok Build preview host can seed empty DBs');
 
 const dir = mkdtempSync(join(tmpdir(), '1mm-seed-'));
 const db = new Database(join(dir, 'preview.db'));
@@ -36,8 +35,9 @@ db.exec(`
 	);
 `);
 applyChallengeMigrations(db);
-assert(seedDemoData(db) === true, 'empty database should seed');
-assert(seedDemoData(db) === false, 'seed must be idempotent');
+assert(seedDemoData(db, undefined) === false, 'seed requires a password from the environment');
+assert(seedDemoData(db, 'preview-pass') === true, 'empty database should seed');
+assert(seedDemoData(db, 'preview-pass') === false, 'seed must be idempotent');
 
 const groups = db.prepare('SELECT name FROM groups ORDER BY name').all() as Array<{ name: string }>;
 const users = db.prepare('SELECT email, is_admin, group_id, show_on_public_leaderboard FROM users').all() as Array<{
