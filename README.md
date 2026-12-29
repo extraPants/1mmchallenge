@@ -11,7 +11,7 @@ A SvelteKit web application for tracking progress towards a 1 million meter chal
 
 ### Leaderboard
 - **Public Leaderboard**: Logged-out visitors see only users with public visibility enabled
-- **Group Leaderboards**: Logged-in users default to their assigned group's leaderboard and can switch to the public board
+- **Group Leaderboards**: Logged-in users with a group see that group's leaderboard. Unassigned logged-in users see the public leaderboard and a notice that they are waiting to be added to a group
 - **Current Year Focus**: Leaderboard shows progress for the current year only
 - **Activity Tabs**: Keep the 1M meter board primary, with optional Pull-ups, Push-ups, Body squats, and Burpees views
 - **Statistics Display**:

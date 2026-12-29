@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -11,10 +10,6 @@
 
 	function displaySport(sport: string): string {
 		return sport === 'Run_Walk_int' ? 'Run/Walk' : sport;
-	}
-
-	function switchBoard(board: 'public' | 'group') {
-		goto(`/?board=${board}`);
 	}
 
 	function estimateDate(isoDate: string | null): string {
@@ -34,26 +29,7 @@
 	{/if}
 
 	<div class="leaderboard">
-		<h2>Leaderboard · {data.currentYear}</h2>
-
-		{#if data.canViewGroup}
-			<div class="switcher" role="tablist" aria-label="Leaderboard group">
-				<button
-					class="switcher-btn"
-					class:active={data.board === 'group'}
-					onclick={() => switchBoard('group')}
-				>
-					{data.groupName ?? 'My group'}
-				</button>
-				<button
-					class="switcher-btn"
-					class:active={data.board === 'public'}
-					onclick={() => switchBoard('public')}
-				>
-					Public
-				</button>
-			</div>
-		{/if}
+		<h2>{data.groupName ? `${data.groupName} · ${data.currentYear}` : `Leaderboard · ${data.currentYear}`}</h2>
 
 		{#if data.leaderboard.length === 0}
 			<p class="empty">No participants to show on this leaderboard yet.</p>
@@ -174,30 +150,6 @@
 		color: #002868;
 		text-align: center;
 		font-weight: 700;
-	}
-
-	.switcher {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.35rem;
-		justify-content: center;
-		margin-bottom: 0.5rem;
-	}
-
-	.switcher-btn {
-		padding: 0.28rem 0.7rem;
-		border-radius: 999px;
-		border: 1px solid #002868;
-		background: white;
-		color: #002868;
-		font-weight: 600;
-		font-size: 0.8rem;
-		cursor: pointer;
-	}
-
-	.switcher-btn.active {
-		background: #002868;
-		color: white;
 	}
 
 	.empty {
@@ -394,16 +346,6 @@
 		background: #3a2a1a;
 		border-color: #ffc107;
 		color: #ffe8a3;
-	}
-
-	:global([data-theme='dark']) .switcher-btn {
-		background: #2a3a5a;
-		border-color: #4a5d8a;
-		color: #e0e8f5;
-	}
-
-	:global([data-theme='dark']) .switcher-btn.active {
-		background: #4a5d8a;
 	}
 
 	:global([data-theme='dark']) .meter-bar,

@@ -16,11 +16,7 @@ export const load: PageServerLoad = async (event) => {
 	const today = getEasternDate();
 	const currentYear = Number(today.slice(0, 4));
 
-	const requestedBoard = event.url.searchParams.get('board');
-	const defaultBoard = viewer?.group_id != null ? 'group' : 'public';
-	const board: 'public' | 'group' =
-		requestedBoard === 'public' || requestedBoard === 'group' ? requestedBoard : defaultBoard;
-	const effectiveBoard = board === 'group' && viewer?.group_id != null ? 'group' : 'public';
+	const effectiveBoard = viewer?.group_id != null ? 'group' : 'public';
 
 	const users = listLeaderboardUsers({
 		board: effectiveBoard,
@@ -109,10 +105,8 @@ export const load: PageServerLoad = async (event) => {
 	return {
 		userId,
 		leaderboard,
-		board: effectiveBoard,
 		currentYear,
 		groupName: getGroupName(viewer?.group_id ?? null),
-		awaitingGroup: Boolean(viewer && viewer.group_id == null),
-		canViewGroup: viewer?.group_id != null
+		awaitingGroup: Boolean(viewer && viewer.group_id == null)
 	};
 };
