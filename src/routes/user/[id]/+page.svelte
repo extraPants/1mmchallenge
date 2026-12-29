@@ -4,7 +4,6 @@
 	import { goto } from '$app/navigation';
 	import PacingSummary from '$lib/components/PacingSummary.svelte';
 	import { activityLabel, type BodyweightActivity } from '$lib/bodyweight';
-	import type { BestComparison } from '$lib/bests';
 
 	let { data }: { data: PageData } = $props();
 
@@ -12,7 +11,7 @@
 	type ChartMode = 'monthly' | 'weekly';
 	type RecentFilter = 'all' | 'meters' | BodyweightActivity;
 
-	let unitMode = $state<UnitMode>('meters');
+	let chartUnit = $state<UnitMode>('meters');
 	let chartMode = $state<ChartMode>('monthly');
 	let recentFilter = $state<RecentFilter>('all');
 	let showAllEntries = $state(false);
@@ -38,23 +37,50 @@
 		return unit === 'meters' ? `${Math.round(value).toLocaleString()}m` : `${Math.round(value).toLocaleString()} reps`;
 	}
 
-	const comparisons = $derived(unitMode === 'reps' ? data.repComparisons : data.meterComparisons);
-	const chartMonthly = $derived(unitMode === 'reps' ? data.repMonthly : data.meterMonthly);
-	const chartWeekly = $derived(unitMode === 'reps' ? data.repWeekly : data.meterWeekly);
+	function formatCompact(value: number, unit: UnitMode): string {
+		if (value <= 0) return '';
+		if (unit === 'meters' || value >= 1000) {
+			if (value >= 1000) {
+				const thousands = value / 1000;
+				return `${thousands >= 10 ? Math.round(thousands) : thousands.toFixed(1).replace(/\.0$/, '')}k`;
+			}
+		}
+		return String(Math.round(value));
+	}
+
+	function niceChartMax(value: number): number {
+		if (value <= 0) return 1;
+		const step =
+			value >= 100000 ? 50000 : value >= 20000 ? 10000 : value >= 5000 ? 2500 : value >= 1000 ? 500 : value >= 100 ? 50 : 10;
+		return Math.ceil(value / step) * step;
+	}
+
+	const chartMonthly = $derived(chartUnit === 'reps' ? data.repMonthly : data.meterMonthly);
+	const chartWeekly = $derived(chartUnit === 'reps' ? data.repWeekly : data.meterWeekly);
 	const chartBars = $derived(
 		chartMode === 'monthly'
 			? chartMonthly.map((item) => ({ key: String(item.month), label: monthNames[item.month - 1], value: item.value }))
 			: chartWeekly.map((item) => ({ key: String(item.week), label: `W${item.week}`, value: item.value }))
 	);
-	const chartMax = $derived(Math.max(...chartBars.map((bar) => bar.value), 1));
+	const chartMax = $derived(niceChartMax(Math.max(...chartBars.map((bar) => bar.value), 1)));
+	const chartTicks = $derived([chartMax, chartMax / 2, 0]);
 	const bestChartValue = $derived(Math.max(...chartBars.map((bar) => bar.value), 0));
 	const targetNote = $derived.by(() => {
-		if (unitMode === 'meters') {
+		if (chartUnit === 'meters') {
 			return chartMode === 'monthly'
 				? 'Target pace: about 83,333m per month'
 				: 'Target pace: about 19,231m per week';
 		}
 		return 'Bodyweight totals combine every logged activity.';
+	});
+
+	const comparisonRows = $derived.by(() => {
+		if (!data.meterComparisons) return [];
+		return [
+			{ title: 'Best Day', meters: data.meterComparisons.day, reps: data.repComparisons?.day ?? null },
+			{ title: 'Best Week', meters: data.meterComparisons.week, reps: data.repComparisons?.week ?? null },
+			{ title: 'Best Month', meters: data.meterComparisons.month, reps: data.repComparisons?.month ?? null }
+		];
 	});
 
 	const sportName = $derived(data.user ? displaySport(data.user.sport) : '');
@@ -105,14 +131,6 @@
 			: { date: item.entry_date, time: item.entry_time || '—' };
 	}
 
-	function comparisonRows(): Array<{ title: string; item: BestComparison }> {
-		if (!comparisons) return [];
-		return [
-			{ title: 'Best Day', item: comparisons.day },
-			{ title: 'Best Week', item: comparisons.week },
-			{ title: 'Best Month', item: comparisons.month }
-		];
-	}
 </script>
 
 <div class="container">
@@ -217,31 +235,43 @@
 		<section class="panel">
 			<div class="panel-header">
 				<h2>Your Bests vs. {data.cohortLabel}{data.groupName ? ' Group' : ''}</h2>
-				{#if data.hasBodyweightComparison}
-					<div class="toggle" role="tablist" aria-label="Comparison unit">
-						<button type="button" class:active={unitMode === 'meters'} onclick={() => (unitMode = 'meters')}>Meters</button>
-						<button type="button" class:active={unitMode === 'reps'} onclick={() => (unitMode = 'reps')}>Bodyweight reps</button>
-					</div>
-				{/if}
 			</div>
 			<div class="compare-list">
-				{#each comparisonRows() as row}
+				{#each comparisonRows as row}
 					<div class="compare-card">
 						<div class="compare-top">
 							<div>
 								<div class="stat-label">{row.title}</div>
-								<div class="stat-value">{row.item.value > 0 ? formatValue(row.item.value, unitMode) : '—'}</div>
-								<div class="stat-note">{row.item.label}</div>
+								<div class="stat-value">{row.meters.value > 0 ? formatValue(row.meters.value, 'meters') : '—'}</div>
+								<div class="stat-note">{row.meters.label}</div>
 							</div>
-							<div class="rank-pill">#{row.item.rank} of {row.item.groupSize}</div>
+							<div class="rank-pill">#{row.meters.rank} of {row.meters.groupSize}</div>
 						</div>
 						<div class="compare-bar" aria-hidden="true">
-							<div class="compare-fill" style="width: {row.item.barPercent}%"></div>
+							<div class="compare-fill" style="width: {row.meters.barPercent}%"></div>
 						</div>
 						<div class="compare-meta">
-							<span>Group #1 ({row.item.leaderName}): {formatValue(row.item.leaderValue, unitMode)}</span>
-							<span>Group avg: {formatValue(row.item.groupAvg, unitMode)}</span>
+							<span>Group #1 ({row.meters.leaderName}): {formatValue(row.meters.leaderValue, 'meters')}</span>
+							<span>Group avg: {formatValue(row.meters.groupAvg, 'meters')}</span>
 						</div>
+						{#if data.hasBodyweightComparison && row.reps}
+							<div class="compare-sub">
+								<div class="compare-top">
+									<div>
+										<div class="stat-value sub">{row.reps.value > 0 ? formatValue(row.reps.value, 'reps') : '—'}</div>
+										<div class="stat-note">{row.reps.label}</div>
+									</div>
+									<div class="rank-pill">#{row.reps.rank} of {row.reps.groupSize}</div>
+								</div>
+								<div class="compare-bar sub" aria-hidden="true">
+									<div class="compare-fill reps" style="width: {row.reps.barPercent}%"></div>
+								</div>
+								<div class="compare-meta">
+									<span>Group #1 ({row.reps.leaderName}): {formatValue(row.reps.leaderValue, 'reps')}</span>
+									<span>Group avg: {formatValue(row.reps.groupAvg, 'reps')}</span>
+								</div>
+							</div>
+						{/if}
 					</div>
 				{/each}
 			</div>
@@ -250,24 +280,46 @@
 		<section class="panel">
 			<div class="panel-header">
 				<h2>{chartMode === 'monthly' ? 'Monthly' : 'Weekly'} Progress</h2>
-				<div class="toggle" role="tablist" aria-label="Chart range">
-					<button type="button" class:active={chartMode === 'monthly'} onclick={() => (chartMode = 'monthly')}>Monthly</button>
-					<button type="button" class:active={chartMode === 'weekly'} onclick={() => (chartMode = 'weekly')}>Weekly</button>
+				<div class="toggle-stack">
+					<div class="toggle" role="tablist" aria-label="Chart range">
+						<button type="button" class:active={chartMode === 'monthly'} onclick={() => (chartMode = 'monthly')}>Monthly</button>
+						<button type="button" class:active={chartMode === 'weekly'} onclick={() => (chartMode = 'weekly')}>Weekly</button>
+					</div>
+					{#if data.hasBodyweightComparison}
+						<div class="toggle subtle" role="tablist" aria-label="Chart unit">
+							<button type="button" class:active={chartUnit === 'meters'} onclick={() => (chartUnit = 'meters')}>Meters</button>
+							<button type="button" class:active={chartUnit === 'reps'} onclick={() => (chartUnit = 'reps')}>Reps</button>
+						</div>
+					{/if}
 				</div>
 			</div>
 			<p class="target-note">{targetNote}</p>
-			<div class="chart" class:weekly={chartMode === 'weekly'}>
-				{#each chartBars as bar}
-					<div class="chart-col">
-						<div
-							class="chart-bar"
-							class:best={bar.value > 0 && bar.value === bestChartValue}
-							style="height: {(bar.value / chartMax) * 100}%"
-							title="{bar.label}: {formatValue(bar.value, unitMode)}"
-						></div>
-						<div class="chart-label">{bar.label}</div>
+			<div class="chart-shell" class:weekly={chartMode === 'weekly'}>
+				<div class="y-axis" aria-hidden="true">
+					{#each chartTicks as tick}
+						<div class="y-tick">{formatCompact(tick, chartUnit) || '0'}</div>
+					{/each}
+				</div>
+				<div class="chart-plot">
+					<div class="gridlines" aria-hidden="true">
+						{#each chartTicks as tick}
+							<div class="gridline" style="bottom: {(tick / chartMax) * 100}%"></div>
+						{/each}
 					</div>
-				{/each}
+					<div class="chart" class:weekly={chartMode === 'weekly'}>
+						{#each chartBars as bar}
+							<div class="chart-col" title="{bar.label}: {formatValue(bar.value, chartUnit)}">
+								<div class="chart-value">{bar.value > 0 ? formatCompact(bar.value, chartUnit) : ''}</div>
+								<div
+									class="chart-bar"
+									class:best={bar.value > 0 && bar.value === bestChartValue}
+									style="height: {(bar.value / chartMax) * 100}%"
+								></div>
+								<div class="chart-label">{chartMode === 'weekly' && Number(bar.key) % 2 === 0 ? '' : bar.label}</div>
+							</div>
+						{/each}
+					</div>
+				</div>
 			</div>
 		</section>
 
@@ -409,6 +461,24 @@
 	.meter-bar { height: 6px; margin: 0.45rem 0; }
 	.bw-bar { height: 4px; }
 	.compare-bar { height: 8px; margin: 0.4rem 0; }
+	.compare-bar.sub { height: 5px; }
+	.compare-fill.reps { background: #3d6cb3; }
+	.compare-sub {
+		margin-top: 0.45rem;
+		padding-top: 0.4rem;
+		border-top: 1px solid #e0e8f5;
+	}
+	.stat-value.sub { font-size: 0.8rem; }
+	.toggle-stack {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-end;
+		gap: 0.3rem;
+	}
+	.toggle.subtle button {
+		font-size: 0.72rem;
+		padding: 0.2rem 0.55rem;
+	}
 
 	.meter-fill,
 	.compare-fill {
@@ -525,20 +595,59 @@
 		gap: 0.35rem;
 	}
 
+	.chart-shell {
+		display: grid;
+		grid-template-columns: 34px 1fr;
+		gap: 0.3rem;
+		margin-top: 0.55rem;
+	}
+
+	.y-axis {
+		display: flex;
+		flex-direction: column;
+		justify-content: space-between;
+		height: 168px;
+		padding-bottom: 1.15rem;
+		font-size: 0.62rem;
+		color: #66758f;
+		text-align: right;
+	}
+
+	.chart-plot {
+		position: relative;
+		min-width: 0;
+	}
+
+	.gridlines {
+		position: absolute;
+		left: 0;
+		right: 0;
+		top: 1.05rem;
+		bottom: 1.15rem;
+		pointer-events: none;
+	}
+
+	.gridline {
+		position: absolute;
+		left: 0;
+		right: 0;
+		border-top: 1px solid #e0e8f5;
+	}
+
 	.chart {
 		display: flex;
 		align-items: flex-end;
-		gap: 0.25rem;
-		height: 140px;
-		margin-top: 0.55rem;
+		gap: 0.2rem;
+		height: 168px;
 		overflow-x: auto;
+		padding-top: 1.05rem;
 	}
 
-	.chart.weekly { gap: 0.12rem; }
+	.chart.weekly { gap: 0.1rem; }
 
 	.chart-col {
 		flex: 1;
-		min-width: 14px;
+		min-width: 18px;
 		height: 100%;
 		display: flex;
 		flex-direction: column;
@@ -546,19 +655,52 @@
 		align-items: center;
 	}
 
+	.chart.weekly .chart-col { min-width: 22px; }
+
+	.chart-value {
+		font-size: 0.52rem;
+		font-weight: 700;
+		color: #002868;
+		line-height: 1;
+		margin-bottom: 0.12rem;
+		white-space: nowrap;
+	}
+
+	.chart-shell.weekly .y-axis,
+	.chart-shell.weekly .chart {
+		height: 196px;
+	}
+
+	.chart-shell.weekly .gridlines {
+		top: 2.3rem;
+	}
+
+	.chart.weekly {
+		padding-top: 2.3rem;
+	}
+
+	.chart.weekly .chart-value {
+		writing-mode: vertical-rl;
+		transform: rotate(180deg);
+		height: 2rem;
+		margin-bottom: 0.15rem;
+	}
+
 	.chart-bar {
 		width: 100%;
 		background: #8aa4d4;
 		border-radius: 3px 3px 0 0;
 		min-height: 2px;
+		max-height: calc(100% - 1.3rem);
 	}
 
 	.chart-bar.best { background: #B22234; }
 
 	.chart-label {
-		font-size: 0.58rem;
+		font-size: 0.55rem;
 		color: #66758f;
-		margin-top: 0.2rem;
+		margin-top: 0.18rem;
+		min-height: 0.7rem;
 	}
 
 	.entry-date,
@@ -633,5 +775,16 @@
 	:global([data-theme='dark']) .bw-bar,
 	:global([data-theme='dark']) .compare-bar {
 		background: #2a3a5a;
+	}
+
+	:global([data-theme='dark']) .compare-sub,
+	:global([data-theme='dark']) .gridline {
+		border-color: #4a5d8a;
+	}
+
+	:global([data-theme='dark']) .chart-value,
+	:global([data-theme='dark']) .y-axis,
+	:global([data-theme='dark']) .chart-label {
+		color: #a0b4d0;
 	}
 </style>
