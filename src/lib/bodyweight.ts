@@ -7,29 +7,29 @@ export type BodyweightTier = (typeof BODYWEIGHT_TIERS)[number];
 export type BodyweightActivityInfo = {
 	id: BodyweightActivity;
 	label: string;
-	daily: Record<Exclude<BodyweightTier, 'custom'>, number>;
+	annual: Record<Exclude<BodyweightTier, 'custom'>, number>;
 };
 
 export const BODYWEIGHT_ACTIVITY_INFO: Record<BodyweightActivity, BodyweightActivityInfo> = {
 	pullups: {
 		id: 'pullups',
 		label: 'Pull-ups',
-		daily: { starter: 6, standard: 15, stretch: 21 }
+		annual: { starter: 5000, standard: 10000, stretch: 15000 }
 	},
 	pushups: {
 		id: 'pushups',
 		label: 'Push-ups',
-		daily: { starter: 15, standard: 30, stretch: 42 }
+		annual: { starter: 5000, standard: 10000, stretch: 15000 }
 	},
 	squats: {
 		id: 'squats',
 		label: 'Body squats',
-		daily: { starter: 21, standard: 45, stretch: 63 }
+		annual: { starter: 10000, standard: 15000, stretch: 20000 }
 	},
 	burpees: {
 		id: 'burpees',
 		label: 'Burpees',
-		daily: { starter: 9, standard: 18, stretch: 27 }
+		annual: { starter: 5000, standard: 10000, stretch: 15000 }
 	}
 };
 
@@ -52,9 +52,33 @@ export function daysInYear(year: number): number {
 export function annualTargetForTier(
 	activity: BodyweightActivity,
 	tier: Exclude<BodyweightTier, 'custom'>,
-	year: number
+	_year?: number
 ): number {
-	return BODYWEIGHT_ACTIVITY_INFO[activity].daily[tier] * daysInYear(year);
+	return BODYWEIGHT_ACTIVITY_INFO[activity].annual[tier];
+}
+
+export function dailyRepsForAnnualTarget(annualTarget: number, year: number): number {
+	if (!Number.isFinite(annualTarget) || annualTarget <= 0) return 0;
+	return annualTarget / daysInYear(year);
+}
+
+export function approxDailyReps(annualTarget: number, year: number): number {
+	return Math.max(0, Math.round(dailyRepsForAnnualTarget(annualTarget, year)));
+}
+
+export function formatTierOption(
+	activity: BodyweightActivity,
+	tier: Exclude<BodyweightTier, 'custom'>,
+	year: number
+): string {
+	const annual = annualTargetForTier(activity, tier, year);
+	return `${annual.toLocaleString()}/yr (~${approxDailyReps(annual, year)}/day)`;
+}
+
+export function formatCustomDailyPreview(annualTarget: number, year: number): string {
+	const daily = dailyRepsForAnnualTarget(annualTarget, year);
+	if (daily <= 0) return '';
+	return `≈ ${daily.toFixed(1)} reps/day (~${Math.round(daily)}/day for ${year})`;
 }
 
 export function activityLabel(activity: BodyweightActivity): string {
@@ -69,10 +93,11 @@ export function dailyTargetForGoal(
 	goal: { activity: BodyweightActivity; tier: BodyweightTier; annual_target: number },
 	year: number
 ): number {
-	if (goal.tier === 'custom') {
-		return goal.annual_target / daysInYear(year);
+	if (goal.annual_target > 0) {
+		return dailyRepsForAnnualTarget(goal.annual_target, year);
 	}
-	return BODYWEIGHT_ACTIVITY_INFO[goal.activity].daily[goal.tier];
+	if (goal.tier === 'custom') return 0;
+	return dailyRepsForAnnualTarget(annualTargetForTier(goal.activity, goal.tier, year), year);
 }
 
 export function setSizeForGoal(

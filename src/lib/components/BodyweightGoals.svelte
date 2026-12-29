@@ -3,6 +3,8 @@
 		BODYWEIGHT_ACTIVITIES,
 		BODYWEIGHT_ACTIVITY_INFO,
 		annualTargetForTier,
+		formatCustomDailyPreview,
+		formatTierOption,
 		type BodyweightActivity,
 		type BodyweightTier
 	} from '$lib/bodyweight';
@@ -48,9 +50,11 @@
 			const nextTarget =
 				row?.tier === 'custom'
 					? Math.round(Number(row.annualTarget))
-					: row
-						? annualTargetForTier(row.activity, row.tier, year)
-						: 0;
+					: row && row.tier === existing.tier
+						? existing.annual_target
+						: row
+							? annualTargetForTier(row.activity, row.tier, year)
+							: 0;
 			if (!row?.optedIn || row.tier !== existing.tier || nextTarget !== existing.annual_target) {
 				changed.push(BODYWEIGHT_ACTIVITY_INFO[existing.activity].label);
 			}
@@ -116,8 +120,8 @@
 
 <div class="goals">
 	<p class="hint">
-		Optional add-ons for {year}. The 1 million meter sport stays the main challenge. Daily tiers scale
-		with the number of days in the year.
+		Optional add-ons for {year}. The 1 million meter sport stays the main challenge. Preset annual
+		targets are fixed, and the daily reps shown are annual target divided by the days in {year}.
 	</p>
 	{#each rows as row}
 		<div class="goal-row">
@@ -128,16 +132,13 @@
 			{#if row.optedIn}
 				<select bind:value={row.tier} onchange={() => onTierChange(row)}>
 					<option value="starter">
-						Starter · {BODYWEIGHT_ACTIVITY_INFO[row.activity].daily.starter}/day ·
-						{annualTargetForTier(row.activity, 'starter', year).toLocaleString()}/yr
+						Starter · {formatTierOption(row.activity, 'starter', year)}
 					</option>
 					<option value="standard">
-						Standard · {BODYWEIGHT_ACTIVITY_INFO[row.activity].daily.standard}/day ·
-						{annualTargetForTier(row.activity, 'standard', year).toLocaleString()}/yr
+						Standard · {formatTierOption(row.activity, 'standard', year)}
 					</option>
 					<option value="stretch">
-						Stretch · {BODYWEIGHT_ACTIVITY_INFO[row.activity].daily.stretch}/day ·
-						{annualTargetForTier(row.activity, 'stretch', year).toLocaleString()}/yr
+						Stretch · {formatTierOption(row.activity, 'stretch', year)}
 					</option>
 					<option value="custom">Custom annual target</option>
 				</select>
@@ -146,9 +147,13 @@
 						type="number"
 						min="1"
 						step="1"
+						inputmode="numeric"
 						bind:value={row.annualTarget}
 						placeholder="Annual reps"
 					/>
+					{#if formatCustomDailyPreview(Number(row.annualTarget), year)}
+						<p class="daily-preview">{formatCustomDailyPreview(Number(row.annualTarget), year)}</p>
+					{/if}
 				{/if}
 			{/if}
 		</div>
@@ -191,6 +196,13 @@
 		color: #666;
 		margin-bottom: 1rem;
 		font-size: 0.95rem;
+	}
+
+	.daily-preview {
+		margin: 0;
+		font-size: 0.85rem;
+		font-weight: 600;
+		color: #002868;
 	}
 
 	.goal-row {
@@ -295,7 +307,8 @@
 	}
 
 	:global([data-theme='dark']) .hint,
-	:global([data-theme='dark']) .opt-in {
+	:global([data-theme='dark']) .opt-in,
+	:global([data-theme='dark']) .daily-preview {
 		color: #e0e8f5;
 	}
 

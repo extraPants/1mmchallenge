@@ -19,11 +19,12 @@ function assert(condition: unknown, message: string): void {
 
 assert(daysInYear(2026) === 365, '2026 should have 365 days');
 assert(daysInYear(2028) === 366, '2028 should have 366 days');
-assert(annualTargetForTier('burpees', 'starter', 2026) === 3285, 'burpee starter 2026');
-assert(annualTargetForTier('burpees', 'standard', 2026) === 6570, 'burpee standard 2026');
-assert(annualTargetForTier('burpees', 'stretch', 2026) === 9855, 'burpee stretch 2026');
-assert(annualTargetForTier('pullups', 'starter', 2026) === 2190, 'pull-up starter 2026');
-assert(annualTargetForTier('burpees', 'starter', 2028) === 3294, 'burpee starter leap year');
+assert(annualTargetForTier('burpees', 'starter', 2026) === 5000, 'burpee starter 2026');
+assert(annualTargetForTier('burpees', 'standard', 2026) === 10000, 'burpee standard 2026');
+assert(annualTargetForTier('burpees', 'stretch', 2026) === 15000, 'burpee stretch 2026');
+assert(annualTargetForTier('pullups', 'starter', 2026) === 5000, 'pull-up starter 2026');
+assert(annualTargetForTier('squats', 'stretch', 2026) === 20000, 'squat stretch 2026');
+assert(annualTargetForTier('burpees', 'starter', 2028) === 5000, 'burpee starter stays fixed in a leap year');
 assert(dayOfYear('2026-01-01') === 1, 'Jan 1 is day 1');
 assert(dayOfYear('2026-12-31') === 365, 'Dec 31 2026 is day 365');
 assert(dayOfYear('2028-12-31') === 366, 'Dec 31 2028 is day 366');

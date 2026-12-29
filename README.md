@@ -30,16 +30,16 @@ A SvelteKit web application for tracking progress towards a 1 million meter chal
 - **Optional Bodyweight Challenges**: Independently opt in to pull-ups, push-ups, body squats, and/or burpees for the current year, then log reps the same way
 
 ### Bodyweight Tiers
-Daily targets are divisible by 3. Annual targets scale with the number of days in the selected year (365 or 366).
+Preset annual targets are fixed multiples of 5,000. The UI shows the approximate daily reps required, calculated as annual target divided by the days in the selected year.
 
 | Activity | Starter | Standard | Stretch |
 | --- | --- | --- | --- |
-| Pull-ups | 6/day | 15/day | 21/day |
-| Push-ups | 15/day | 30/day | 42/day |
-| Body squats | 21/day | 45/day | 63/day |
-| Burpees | 9/day | 18/day | 27/day |
+| Pull-ups | 5,000/yr (~14/day) | 10,000/yr (~27/day) | 15,000/yr (~41/day) |
+| Push-ups | 5,000/yr (~14/day) | 10,000/yr (~27/day) | 15,000/yr (~41/day) |
+| Body squats | 10,000/yr (~27/day) | 15,000/yr (~41/day) | 20,000/yr (~55/day) |
+| Burpees | 5,000/yr (~14/day) | 10,000/yr (~27/day) | 15,000/yr (~41/day) |
 
-Users can also set a custom annual rep target for any opted-in activity.
+Users can also set a custom annual rep target for any opted-in activity. The daily reps preview updates as they type, before they save.
 
 ### User Profile
 - **Update Display Name**: Change your display name anytime

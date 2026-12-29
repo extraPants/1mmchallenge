@@ -78,6 +78,13 @@ export const POST: RequestHandler = async (event) => {
 		}
 
 		const previous = getBodyweightGoals(userId, year);
+		for (const goal of normalized) {
+			if (goal.tier === 'custom') continue;
+			const existing = previous.find((item) => item.activity === goal.activity);
+			if (existing && existing.tier === goal.tier) {
+				goal.annual_target = existing.annual_target;
+			}
+		}
 		const resetActivities = changedActivities(previous, normalized);
 		if (resetActivities.length > 0 && !confirmChanges) {
 			return json(
