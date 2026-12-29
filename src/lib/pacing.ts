@@ -26,6 +26,8 @@ export type PacingResult = {
 	aheadBehind: number;
 	aheadBehindLabel: string;
 	dailyAverage: number | null;
+	neededPerDay: number | null;
+	remainingDays: number;
 	remaining: number;
 	remainingLabel: string;
 	completedOn: string | null;
@@ -65,6 +67,25 @@ export function formatPaceRate(dailyPace: number | null, unit: PaceUnit): string
 	return unit === 'm'
 		? `${Math.round(dailyPace).toLocaleString()}m/day`
 		: `${Math.round(dailyPace).toLocaleString()} reps/day`;
+}
+
+export function remainingDaysInYear(year: number, today: string): number {
+	const currentYear = Number(today.slice(0, 4));
+	if (year < currentYear) return 0;
+	if (year > currentYear) return daysInYear(year);
+	return Math.max(1, daysInYear(year) - dayOfYear(today) + 1);
+}
+
+export function neededPerDay(remaining: number, remainingDays: number): number | null {
+	if (remaining <= 0) return 0;
+	if (remainingDays <= 0) return null;
+	return remaining / remainingDays;
+}
+
+export function formatNeededPerDay(value: number | null, unit: PaceUnit): string {
+	if (value == null) return '—';
+	if (value <= 0) return 'Done';
+	return formatPaceRate(value, unit);
 }
 
 export function formatRemainingToGoal(total: number, target: number, unit: PaceUnit): string {
@@ -201,6 +222,8 @@ export function computePacing(options: {
 	const averageDays = completedOn ? dayOfYear(completedOn) : elapsedDays;
 	const dailyAverage = averageDays > 0 && total > 0 ? total / averageDays : null;
 	const remaining = Math.max(0, target - total);
+	const remainingDays = remainingDaysInYear(year, today);
+	const needed = completedOn ? 0 : neededPerDay(remaining, remainingDays);
 	const remainingLabel = formatRemainingToGoal(total, target, unit);
 	const aheadBehindLabel = completedOn
 		? `Completed ${formatIsoDate(completedOn)}`
@@ -219,6 +242,8 @@ export function computePacing(options: {
 		aheadBehind,
 		aheadBehindLabel,
 		dailyAverage,
+		neededPerDay: needed,
+		remainingDays,
 		remaining,
 		remainingLabel,
 		completedOn,

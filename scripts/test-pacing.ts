@@ -3,9 +3,12 @@ import {
 	computePacing,
 	dayOfYear,
 	formatAheadBehind,
+	formatNeededPerDay,
 	formatPaceRate,
 	formatRemainingToGoal,
-	meterPacing
+	meterPacing,
+	neededPerDay,
+	remainingDaysInYear
 } from '../src/lib/pacing.ts';
 
 function assert(condition: unknown, message: string): void {
@@ -49,6 +52,14 @@ assert(formatRemainingToGoal(970000, 1_000_000, 'm') === '30,000m to 1M', 'remai
 assert(formatRemainingToGoal(1800, 2190, 'reps') === '390 reps left', 'remaining to annual rep goal');
 assert(pacing.remainingLabel === formatRemainingToGoal(35000, 1_000_000, 'm'), 'pacing remaining label');
 assert(pacing.dailyAverage === 35000 / elapsed, 'in-progress daily average uses elapsed days');
+assert(remainingDaysInYear(2026, '2026-12-31') === 1, 'Dec 31 has 1 day left');
+assert(remainingDaysInYear(2026, '2026-12-30') === 2, 'Dec 30 has 2 days left');
+assert(remainingDaysInYear(2026, '2026-04-10') === 365 - elapsed + 1, 'remaining days are inclusive');
+assert(neededPerDay(131500, 2) === 65750, 'needed per day with 2 days left');
+assert(neededPerDay(0, 10) === 0, 'completed goals need 0 per day');
+assert(neededPerDay(1000, 0) == null, 'past years have no needed-per-day rate');
+assert(formatNeededPerDay(2924.2, 'm') === '2,924m/day', 'needed per day label');
+assert(pacing.neededPerDay === (1_000_000 - 35000) / (365 - elapsed + 1), 'pacing needed per day');
 
 const emptyWindow = computePacing({
 	entries: [{ entry_date: '2026-01-02', amount: 100 }],
@@ -72,15 +83,20 @@ assert(completed.completedOn === '2026-03-01', 'completion date');
 assert(completed.windows.year.display.startsWith('Completed'), 'completed window');
 assert(completed.dailyAverage === 1_000_000 / dayOfYear('2026-03-01'), 'completed daily average uses completion day');
 assert(completed.remainingLabel === 'Goal reached', 'completed remaining label');
+assert(completed.neededPerDay === 0, 'completed needed per day is 0');
 
 const lateYear = meterPacing([{ entry_date: '2026-12-01', meters: 970000 }], 2026, '2026-12-29');
 assert(lateYear.remainingLabel === '30,000m to 1M', 'late-year remaining is distance to 1M');
 assert(lateYear.aheadBehindLabel.includes('to catch pace'), 'late-year pace gap is labeled as catch pace');
 assert(!lateYear.aheadBehindLabel.includes('to go'), 'late-year pace gap is not labeled as to go');
 assert(lateYear.aheadBehindLabel !== lateYear.remainingLabel, 'catch-pace gap is distinct from remaining to 1M');
+assert(lateYear.remainingDays === 3, 'Dec 29 has 3 inclusive days left in 2026');
+assert(lateYear.neededPerDay === 30000 / 3, 'late-year needed per day uses remaining days');
 
 const past = meterPacing([{ entry_date: '2025-06-01', meters: 1000 }], 2025, today);
 assert(past.windows.year.status === 'final', 'past years show final result');
+assert(past.neededPerDay == null, 'past incomplete years have no needed-per-day rate');
+assert(past.remainingDays === 0, 'past years have 0 remaining days');
 assert(past.aheadBehindLabel.includes('to 1M'), 'past year final result uses remaining-to-goal wording');
 assert(!past.aheadBehindLabel.includes('-'), 'past year label stays positive');
 assert(!pacing.aheadBehindLabel.includes('behind'), 'current pace label stays positive');

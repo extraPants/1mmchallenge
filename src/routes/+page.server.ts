@@ -1,7 +1,7 @@
 import type { PageServerLoad } from './$types';
 import { getUserId } from '$lib/auth';
 import { getEasternDate } from '$lib/timezone';
-import { meterPacing, computePacing, formatPaceRate } from '$lib/pacing';
+import { meterPacing, computePacing, formatNeededPerDay, formatPaceRate } from '$lib/pacing';
 import { BODYWEIGHT_ACTIVITIES, activityLabel } from '$lib/bodyweight';
 import { getViewer, getGroupName, listLeaderboardUsers } from '$lib/access';
 import {
@@ -64,6 +64,14 @@ export const load: PageServerLoad = async (event) => {
 						remainingLabel: activityPacing.remainingLabel,
 						completedOn: activityPacing.completedOn,
 						paceLabel: formatPaceRate(activityPacing.dailyAverage, 'reps'),
+						dailyAvgShort: activityPacing.dailyAverage
+							? `${Math.round(activityPacing.dailyAverage).toLocaleString()}/day`
+							: '—',
+						neededLabel: formatNeededPerDay(activityPacing.neededPerDay, 'reps'),
+						neededShort:
+							activityPacing.neededPerDay && activityPacing.neededPerDay > 0
+								? `${Math.round(activityPacing.neededPerDay).toLocaleString()}/day`
+								: 'Done',
 						estimates: {
 							year: activityPacing.windows.year.estimatedCompletion,
 							month: activityPacing.windows.month.estimatedCompletion,
@@ -86,6 +94,7 @@ export const load: PageServerLoad = async (event) => {
 				remainingLabel: pacing.remainingLabel,
 				completedOn: pacing.completedOn,
 				paceLabel: formatPaceRate(pacing.dailyAverage, 'm'),
+				neededLabel: formatNeededPerDay(pacing.neededPerDay, 'm'),
 				estimates: {
 					year: pacing.windows.year.estimatedCompletion,
 					month: pacing.windows.month.estimatedCompletion,

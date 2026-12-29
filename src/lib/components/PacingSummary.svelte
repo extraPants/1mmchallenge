@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { formatEstimateDate, formatIsoDate, formatPaceRate, type PacingResult } from '$lib/pacing';
+	import { formatEstimateDate, formatIsoDate, formatNeededPerDay, formatPaceRate, type PacingResult } from '$lib/pacing';
 
 	let { pacing, title }: { pacing: PacingResult; title: string } = $props();
 
@@ -39,7 +39,7 @@
 				<div class="stat-note">{pacing.remainingLabel}</div>
 			</div>
 			<div>
-				<div class="stat-label">Pace</div>
+				<div class="stat-label">Daily avg</div>
 				<div class="stat-value">{formatPaceRate(pacing.dailyAverage, pacing.unit)}</div>
 				<div
 					class="stat-note"
@@ -48,6 +48,10 @@
 				>
 					{pacing.aheadBehindLabel}
 				</div>
+			</div>
+			<div>
+				<div class="stat-label">Needed/day</div>
+				<div class="stat-value">{formatNeededPerDay(pacing.neededPerDay, pacing.unit)}</div>
 			</div>
 			<div>
 				<div class="stat-label">Estimated completion</div>
@@ -136,7 +140,7 @@
 
 	.stat-grid {
 		display: grid;
-		grid-template-columns: repeat(3, 1fr);
+		grid-template-columns: repeat(2, 1fr);
 		gap: 0.65rem;
 		margin-bottom: 0.85rem;
 	}
@@ -225,7 +229,7 @@
 
 	@media (max-width: 520px) {
 		.stat-grid {
-			grid-template-columns: 1fr;
+			grid-template-columns: 1fr 1fr;
 		}
 	}
 </style>
