@@ -127,6 +127,14 @@ On first startup after this upgrade:
 3. Existing users remain visible on the public non-logged-in leaderboard (`show_on_public_leaderboard = 1`).
 4. New users created after the upgrade start with `group_id = NULL` and `show_on_public_leaderboard = 0`.
 
+### Demo preview data
+
+Production deployments such as `1mm.extrapants.com` never insert sample users by default.
+
+To load realistic preview data into an empty database, set `SEED_DEMO_DATA=1` and start the app, or run a seed after pointing `DATABASE_PATH` at a throwaway file. The seed creates Dads, Moms, and Kids groups, public and hidden users, meter history, and optional bodyweight logs. Demo logins use password `demo1234`, including admin `admin@demo.local` and member `ben.cole@demo.local`.
+
+A Grok Build preview host also seeds an empty database automatically so the private preview has sample data. That path is separate from the live production site.
+
 ### Admin bootstrap
 
 Set `ADMIN_EMAILS` to a comma-separated list of emails. Matching accounts are granted admin on startup and again at login.

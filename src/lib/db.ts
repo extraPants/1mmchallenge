@@ -3,6 +3,7 @@ import { dev } from '$app/environment';
 import { env } from '$env/dynamic/private';
 import { normalizeEmail } from './email';
 import { applyChallengeMigrations } from './migrate';
+import { seedDemoData, shouldSeedDemoData } from './seed-demo';
 
 const db = new Database(env.DATABASE_PATH || (dev ? 'dev.db' : 'prod.db'));
 
@@ -385,6 +386,15 @@ try {
 }
 
 applyChallengeMigrations(db, env.ADMIN_EMAILS);
+
+if (
+	shouldSeedDemoData({
+		seedDemoData: env.SEED_DEMO_DATA,
+		cursorAppId: env.CURSOR_APP_ID
+	})
+) {
+	seedDemoData(db);
+}
 
 export default db;
 
