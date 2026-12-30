@@ -22,8 +22,15 @@ function optedInActivities(db: Database, userId: string, year: number): Array<{ 
 		.all(userId, year) as Array<{ activity: string }>;
 }
 
+export function userHasBundleCommitment(db: Database, userId: string, year: number): boolean {
+	const row = db
+		.prepare('SELECT user_id FROM bodyweight_bundle_commitments WHERE user_id = ? AND year = ?')
+		.get(userId, year) as { user_id: string } | undefined;
+	return Boolean(row);
+}
+
 export function userCanLogBundle(db: Database, userId: string, year: number): boolean {
-	return canLogBundle(optedInActivities(db, userId, year));
+	return userHasBundleCommitment(db, userId, year) && canLogBundle(optedInActivities(db, userId, year));
 }
 
 export function insertBundleEntries(db: Database, input: BundleWrite): string {
@@ -32,7 +39,7 @@ export function insertBundleEntries(db: Database, input: BundleWrite): string {
 	}
 	const year = Number(input.date.slice(0, 4));
 	if (!userCanLogBundle(db, input.userId, year)) {
-		throw new Error('Opt in to Pull-ups, Push-ups, and Body squats before logging a 5/10/15 bundle');
+		throw new Error('Opt in to the 5/10/15 Bundle before logging bundle sets');
 	}
 
 	const bundleId = randomUUID();
@@ -72,7 +79,7 @@ export function updateBundleEntries(
 	}
 	const year = Number(input.date.slice(0, 4));
 	if (!userCanLogBundle(db, userId, year)) {
-		throw new Error('Opt in to Pull-ups, Push-ups, and Body squats before logging a 5/10/15 bundle');
+		throw new Error('Opt in to the 5/10/15 Bundle before logging bundle sets');
 	}
 
 	const existing = db

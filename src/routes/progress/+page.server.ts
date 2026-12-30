@@ -4,7 +4,8 @@ import db from '$lib/db';
 import { getUserId } from '$lib/auth';
 import { combineEasternDateTime, getEasternDate } from '$lib/timezone';
 import { loadAthleteInsights } from '$lib/dashboard';
-import { getBodyweightEntries, getBodyweightGoals } from '$lib/queries';
+import { getBodyweightEntries, getBodyweightGoals, getBundleCommitment } from '$lib/queries';
+import { isFirstMeterEntryOfYear } from '$lib/first-entry';
 import { getViewer } from '$lib/access';
 
 export const load: PageServerLoad = async (event) => {
@@ -30,11 +31,7 @@ export const load: PageServerLoad = async (event) => {
 
 	const today = getEasternDate();
 	const currentYear = Number(today.slice(0, 4));
-	const currentYearEntries = db
-		.prepare("SELECT COUNT(*) as count FROM progress_entries WHERE user_id = ? AND strftime('%Y', entry_date) = ?")
-		.get(userId, String(currentYear)) as { count: number };
-
-	const isFirstEntryOfYear = currentYearEntries.count === 0;
+	const isFirstEntryOfYear = isFirstMeterEntryOfYear(db, userId, currentYear);
 
 	const entries = db
 		.prepare(
@@ -52,6 +49,7 @@ export const load: PageServerLoad = async (event) => {
 
 	const insights = loadAthleteInsights(user, currentYear, today);
 	const goals = getBodyweightGoals(userId, currentYear);
+	const bundleCommitment = getBundleCommitment(userId, currentYear);
 	const bodyweightEntries = getBodyweightEntries(userId, { year: currentYear });
 	const viewer = getViewer(userId);
 
@@ -62,9 +60,12 @@ export const load: PageServerLoad = async (event) => {
 		percentage: insights.pacing.percentage,
 		barPercent: insights.pacing.barPercent,
 		currentYear,
+		today,
 		pacing: insights.pacing,
 		isFirstEntryOfYear,
 		goals,
+		bundleCommitment,
+		bundleOptedIn: Boolean(bundleCommitment),
 		bodyweightEntries,
 		bodyweightPacing: insights.bodyweightPacing,
 		awaitingGroup: Boolean(viewer && viewer.group_id == null),
@@ -107,11 +108,7 @@ export const actions: Actions = {
 
 		try {
 			const entryYear = Number(entryDate.slice(0, 4));
-			const currentYearEntries = db
-				.prepare("SELECT COUNT(*) as count FROM progress_entries WHERE user_id = ? AND strftime('%Y', entry_date) = ?")
-				.get(userId, String(entryYear)) as { count: number };
-
-			const isFirstEntryOfYear = currentYearEntries.count === 0;
+			const isFirstEntryOfYear = isFirstMeterEntryOfYear(db, userId, entryYear);
 
 			if (isFirstEntryOfYear && newSport) {
 				db.prepare('UPDATE users SET sport = ? WHERE id = ?').run(newSport, userId);

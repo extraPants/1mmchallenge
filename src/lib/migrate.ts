@@ -55,6 +55,17 @@ export function applyChallengeMigrations(db: Database, adminEmailsRaw?: string):
 			FOREIGN KEY (user_id) REFERENCES users(id)
 		);
 
+		CREATE TABLE IF NOT EXISTS bodyweight_bundle_commitments (
+			user_id TEXT NOT NULL,
+			year INTEGER NOT NULL,
+			pullups_target INTEGER NOT NULL,
+			pushups_target INTEGER NOT NULL,
+			squats_target INTEGER NOT NULL,
+			created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+			PRIMARY KEY (user_id, year),
+			FOREIGN KEY (user_id) REFERENCES users(id)
+		);
+
 		CREATE TABLE IF NOT EXISTS google_link_pending (
 			id TEXT PRIMARY KEY,
 			user_id TEXT NOT NULL,

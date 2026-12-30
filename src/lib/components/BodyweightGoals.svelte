@@ -1,12 +1,17 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import {
 		BODYWEIGHT_ACTIVITIES,
 		BODYWEIGHT_ACTIVITY_INFO,
+		BUNDLE_ACTIVITIES,
+		BUNDLE_RECOMMENDED_TARGETS,
 		annualTargetForTier,
+		formatBundleCommitmentPreview,
 		formatCustomDailyPreview,
 		formatTierOption,
 		type BodyweightActivity,
-		type BodyweightTier
+		type BodyweightTier,
+		type BundleTargets
 	} from '$lib/bodyweight';
 
 	type GoalState = {
@@ -18,11 +23,21 @@
 
 	let {
 		year,
-		goals
+		goals,
+		bundleCommitment = null
 	}: {
 		year: number;
 		goals: Array<{ activity: BodyweightActivity; tier: BodyweightTier; annual_target: number }>;
+		bundleCommitment?: BundleTargets | null;
 	} = $props();
+
+	function recommendedTargets(): Record<keyof BundleTargets, string> {
+		return {
+			pullups: String(bundleCommitment?.pullups ?? BUNDLE_RECOMMENDED_TARGETS.pullups),
+			pushups: String(bundleCommitment?.pushups ?? BUNDLE_RECOMMENDED_TARGETS.pushups),
+			squats: String(bundleCommitment?.squats ?? BUNDLE_RECOMMENDED_TARGETS.squats)
+		};
+	}
 
 	function initialState(): GoalState[] {
 		return BODYWEIGHT_ACTIVITIES.map((activity) => {
@@ -37,11 +52,61 @@
 	}
 
 	let rows = $state<GoalState[]>(initialState());
+	let bundleOptedIn = $state(untrack(() => Boolean(bundleCommitment)));
+	let bundleTargets = $state(untrack(() => recommendedTargets()));
 	let error = $state('');
 	let success = $state('');
 	let saving = $state(false);
 	let confirming = $state(false);
 	let pendingResets = $state<string[]>([]);
+
+	const bundlePreview = $derived(
+		formatBundleCommitmentPreview(year, {
+			pullups: Math.round(Number(bundleTargets.pullups)) || 0,
+			pushups: Math.round(Number(bundleTargets.pushups)) || 0,
+			squats: Math.round(Number(bundleTargets.squats)) || 0
+		})
+	);
+
+	function applyBundleTargets() {
+		for (const activity of BUNDLE_ACTIVITIES) {
+			const row = rows.find((item) => item.activity === activity);
+			if (!row) continue;
+			row.optedIn = true;
+			row.tier = 'custom';
+			row.annualTarget = bundleTargets[activity];
+		}
+	}
+
+	function toggleBundle(checked: boolean) {
+		bundleOptedIn = checked;
+		if (checked) {
+			if (!bundleCommitment) {
+				bundleTargets = {
+					pullups: String(BUNDLE_RECOMMENDED_TARGETS.pullups),
+					pushups: String(BUNDLE_RECOMMENDED_TARGETS.pushups),
+					squats: String(BUNDLE_RECOMMENDED_TARGETS.squats)
+				};
+			}
+			applyBundleTargets();
+		}
+	}
+
+	function onBundleTargetInput(activity: keyof BundleTargets, value: string) {
+		bundleTargets[activity] = value;
+		const row = rows.find((item) => item.activity === activity);
+		if (row) {
+			row.optedIn = true;
+			row.tier = 'custom';
+			row.annualTarget = value;
+		}
+	}
+
+	function onActivityToggle(row: GoalState) {
+		if (bundleOptedIn && BUNDLE_ACTIVITIES.includes(row.activity as (typeof BUNDLE_ACTIVITIES)[number]) && !row.optedIn) {
+			bundleOptedIn = false;
+		}
+	}
 
 	function changedCommitments(): string[] {
 		const changed: string[] = [];
@@ -59,12 +124,29 @@
 				changed.push(BODYWEIGHT_ACTIVITY_INFO[existing.activity].label);
 			}
 		}
+		const nextTargets = {
+			pullups: Math.round(Number(bundleTargets.pullups)),
+			pushups: Math.round(Number(bundleTargets.pushups)),
+			squats: Math.round(Number(bundleTargets.squats))
+		};
+		if (
+			bundleCommitment &&
+			(!bundleOptedIn ||
+				bundleCommitment.pullups !== nextTargets.pullups ||
+				bundleCommitment.pushups !== nextTargets.pushups ||
+				bundleCommitment.squats !== nextTargets.squats)
+		) {
+			changed.unshift('5/10/15 Bundle');
+		}
 		return changed;
 	}
 
 	function onTierChange(row: GoalState) {
 		if (row.tier !== 'custom') {
 			row.annualTarget = String(annualTargetForTier(row.activity, row.tier, year));
+		}
+		if (bundleOptedIn && BUNDLE_ACTIVITIES.includes(row.activity as (typeof BUNDLE_ACTIVITIES)[number])) {
+			bundleOptedIn = false;
 		}
 	}
 
@@ -89,6 +171,12 @@
 				body: JSON.stringify({
 					year,
 					confirmChanges,
+					bundleOptedIn,
+					bundleTargets: {
+						pullups: Number(bundleTargets.pullups),
+						pushups: Number(bundleTargets.pushups),
+						squats: Number(bundleTargets.squats)
+					},
 					goals: rows.map((row) => ({
 						activity: row.activity,
 						optedIn: row.optedIn,
@@ -123,13 +211,67 @@
 		Optional add-ons for {year}. The 1 million meter sport stays the main challenge. Preset annual
 		targets are fixed, and the daily reps shown are annual target divided by the days in {year}.
 	</p>
+
+	<div class="goal-row bundle-row">
+		<label class="opt-in">
+			<input
+				type="checkbox"
+				checked={bundleOptedIn}
+				onchange={(event) => toggleBundle((event.currentTarget as HTMLInputElement).checked)}
+			/>
+			<span>5/10/15 Bundle</span>
+		</label>
+		<p class="bundle-copy">
+			One set is 5 pull-ups, 10 push-ups, and 15 body squats. The recommended annual goal is
+			12,000 pull-ups, 24,000 push-ups, and 36,000 body squats.
+		</p>
+		{#if bundleOptedIn}
+			<p class="daily-preview">{bundlePreview}</p>
+			<div class="bundle-targets">
+				<label>
+					Pull-ups
+					<input
+						type="number"
+						min="1"
+						step="1"
+						inputmode="numeric"
+						value={bundleTargets.pullups}
+						oninput={(event) => onBundleTargetInput('pullups', (event.currentTarget as HTMLInputElement).value)}
+					/>
+				</label>
+				<label>
+					Push-ups
+					<input
+						type="number"
+						min="1"
+						step="1"
+						inputmode="numeric"
+						value={bundleTargets.pushups}
+						oninput={(event) => onBundleTargetInput('pushups', (event.currentTarget as HTMLInputElement).value)}
+					/>
+				</label>
+				<label>
+					Body squats
+					<input
+						type="number"
+						min="1"
+						step="1"
+						inputmode="numeric"
+						value={bundleTargets.squats}
+						oninput={(event) => onBundleTargetInput('squats', (event.currentTarget as HTMLInputElement).value)}
+					/>
+				</label>
+			</div>
+		{/if}
+	</div>
+
 	{#each rows as row}
 		<div class="goal-row">
 			<label class="opt-in">
-				<input type="checkbox" bind:checked={row.optedIn} />
+				<input type="checkbox" bind:checked={row.optedIn} onchange={() => onActivityToggle(row)} />
 				<span>{BODYWEIGHT_ACTIVITY_INFO[row.activity].label}</span>
 			</label>
-			{#if row.optedIn}
+			{#if row.optedIn && !(bundleOptedIn && (row.activity === 'pullups' || row.activity === 'pushups' || row.activity === 'squats'))}
 				<select bind:value={row.tier} onchange={() => onTierChange(row)}>
 					<option value="starter">
 						Starter · {formatTierOption(row.activity, 'starter', year)}
@@ -164,7 +306,8 @@
 		<div class="confirm-dialog">
 			<p class="confirm-message">
 				Changing or leaving {pendingResets.join(', ')} will delete this year's logged reps for
-				{pendingResets.length === 1 ? 'that activity' : 'those activities'}.
+				{pendingResets.length === 1 ? 'that commitment' : 'those commitments'} when the annual goal
+				changes or an activity is dropped.
 			</p>
 			<p class="confirm-warning">This cannot be undone.</p>
 			<div class="confirm-buttons">
@@ -198,11 +341,16 @@
 		font-size: 0.95rem;
 	}
 
-	.daily-preview {
+	.daily-preview,
+	.bundle-copy {
 		margin: 0;
 		font-size: 0.85rem;
 		font-weight: 600;
 		color: #002868;
+	}
+
+	.bundle-copy {
+		font-weight: 500;
 	}
 
 	.goal-row {
@@ -210,6 +358,19 @@
 		gap: 0.6rem;
 		padding: 0.85rem 0;
 		border-bottom: 1px solid #e0e8f5;
+	}
+
+	.bundle-targets {
+		display: grid;
+		gap: 0.55rem;
+	}
+
+	.bundle-targets label {
+		display: grid;
+		gap: 0.3rem;
+		font-weight: 600;
+		color: #002868;
+		font-size: 0.9rem;
 	}
 
 	.opt-in {
@@ -308,7 +469,9 @@
 
 	:global([data-theme='dark']) .hint,
 	:global([data-theme='dark']) .opt-in,
-	:global([data-theme='dark']) .daily-preview {
+	:global([data-theme='dark']) .daily-preview,
+	:global([data-theme='dark']) .bundle-copy,
+	:global([data-theme='dark']) .bundle-targets label {
 		color: #e0e8f5;
 	}
 

@@ -91,6 +91,10 @@ assert(
 );
 assert(legacyReps.reps === 12, 'existing bodyweight entries must be preserved');
 assert(legacyReps.bundle_id == null && legacyReps.bundle_sets == null, 'legacy bodyweight rows stay unbundled');
+const bundleTable = db
+	.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'bodyweight_bundle_commitments'")
+	.get() as { name: string } | undefined;
+assert(bundleTable?.name === 'bodyweight_bundle_commitments', 'bundle commitment table should be created');
 
 db.prepare(
 	`INSERT INTO users (id, name, email, sport, is_admin, group_id, show_on_public_leaderboard)

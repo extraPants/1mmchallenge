@@ -122,6 +122,37 @@ export function canLogBundle(goals: Array<{ activity: string }>): boolean {
 	return BUNDLE_ACTIVITIES.every((activity) => goals.some((goal) => goal.activity === activity));
 }
 
+export const BUNDLE_RECOMMENDED_SETS = 2400;
+
+export const BUNDLE_RECOMMENDED_TARGETS: Record<BundleActivity, number> = {
+	pullups: 12000,
+	pushups: 24000,
+	squats: 36000
+};
+
+export type BundleTargets = Record<BundleActivity, number>;
+
+export function recommendedBundleSetsPerDay(year: number): number {
+	return BUNDLE_RECOMMENDED_SETS / daysInYear(year);
+}
+
+export function formatBundleCommitmentPreview(
+	year: number,
+	targets: BundleTargets = BUNDLE_RECOMMENDED_TARGETS
+): string {
+	const sets = Math.min(
+		Math.floor(targets.pullups / BUNDLE_SET_REPS.pullups),
+		Math.floor(targets.pushups / BUNDLE_SET_REPS.pushups),
+		Math.floor(targets.squats / BUNDLE_SET_REPS.squats)
+	);
+	const setsPerDay = sets / daysInYear(year);
+	return `${targets.pullups.toLocaleString()} pull-ups · ${targets.pushups.toLocaleString()} push-ups · ${targets.squats.toLocaleString()} body squats (${sets.toLocaleString()} sets/yr, ~${setsPerDay.toFixed(1)} sets/day)`;
+}
+
+export function isBundleTarget(value: number): boolean {
+	return Number.isInteger(value) && value >= 1;
+}
+
 export function isBundleSetCount(value: number): boolean {
 	return Number.isInteger(value) && value >= 1 && value <= MAX_BUNDLE_SETS;
 }

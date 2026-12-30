@@ -2,7 +2,7 @@ import { redirect } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
 import { getUser } from '$lib/auth';
 import { getEasternDate } from '$lib/timezone';
-import { getBodyweightGoals } from '$lib/queries';
+import { getBodyweightGoals, getBundleCommitment } from '$lib/queries';
 import { getGroupName, getViewer } from '$lib/access';
 
 export const load: PageServerLoad = async (event) => {
@@ -23,6 +23,7 @@ export const load: PageServerLoad = async (event) => {
 		},
 		year,
 		goals: getBodyweightGoals(user.id, year),
+		bundleCommitment: getBundleCommitment(user.id, year),
 		groupName: getGroupName(viewer?.group_id ?? null),
 		showOnPublicLeaderboard: user.showOnPublicLeaderboard
 	};

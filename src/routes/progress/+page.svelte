@@ -2,14 +2,13 @@
 	import { invalidateAll } from '$app/navigation';
 	import { untrack } from 'svelte';
 	import type { PageData } from './$types';
-	import { formatEasternDateTime, getEasternDate, getEasternTime } from '$lib/timezone';
+	import { formatEasternDateTime, getEasternTime } from '$lib/timezone';
 	import CompactSummary from '$lib/components/CompactSummary.svelte';
 	import GroupBests from '$lib/components/GroupBests.svelte';
 	import ProgressChart from '$lib/components/ProgressChart.svelte';
 	import BodyweightGoals from '$lib/components/BodyweightGoals.svelte';
 	import {
 		activityLabel,
-		canLogBundle,
 		dailyGoalForGoal,
 		formatBundleBreakdown,
 		formatBundleRecentLabel,
@@ -49,7 +48,7 @@
 	let miles = $state('');
 	let reps = $state('');
 	let sets = $state('1');
-	let date = $state(getEasternDate());
+	let date = $state(untrack(() => data.today));
 	let time = $state(getEasternTime());
 	let showWhen = $state(false);
 	let whenCustomized = $state(false);
@@ -71,9 +70,9 @@
 	let editUnit = $state<'meters' | 'miles'>('meters');
 	let editActivity = $state<BodyweightActivity | ''>('');
 
-	const today = $derived(getEasternDate());
+	const today = $derived(data.today);
 	const sportName = $derived(displaySport(sport || data.user.sport));
-	const showBundle = $derived(canLogBundle(data.goals));
+	const showBundle = $derived(data.bundleOptedIn);
 	const selectedGoal = $derived(
 		selectedActivity === 'meters' || selectedActivity === 'bundle'
 			? undefined
@@ -90,7 +89,7 @@
 		recentFilter === 'all' ? recentItems : recentItems.filter((item) => item.activityKey === recentFilter)
 	);
 	const visibleRecent = $derived(showAllRecent ? filteredRecent : filteredRecent.slice(0, RECENT_PREVIEW_COUNT));
-	const showActivitySelector = $derived(data.goals.length > 0);
+	const showActivitySelector = $derived(data.goals.length > 0 || data.bundleOptedIn);
 	const showRecentFilters = $derived(data.goals.length > 0);
 
 	$effect(() => {
@@ -98,7 +97,7 @@
 		if (
 			stored &&
 			(stored === 'meters' ||
-				(stored === 'bundle' && canLogBundle(data.goals)) ||
+				(stored === 'bundle' && data.bundleOptedIn) ||
 				data.goals.some((goal) => goal.activity === stored))
 		) {
 			selectedActivity = stored;
@@ -198,14 +197,14 @@
 	}
 
 	function resetWhen() {
-		date = getEasternDate();
+		date = data.today;
 		time = getEasternTime();
 		showWhen = false;
 		whenCustomized = false;
 	}
 
 	function markWhenChanged() {
-		whenCustomized = date !== getEasternDate() || time !== getEasternTime();
+		whenCustomized = date !== data.today || time !== getEasternTime();
 	}
 
 	function buildRecentItems(groupBundles: boolean): RecentItem[] {
@@ -514,18 +513,6 @@
 				>
 					{sportName}
 				</button>
-				{#each data.goals as goal}
-					<button
-						type="button"
-						class="activity-pill"
-						class:active={selectedActivity === goal.activity}
-						role="tab"
-						aria-selected={selectedActivity === goal.activity}
-						onclick={() => selectActivity(goal.activity)}
-					>
-						{activityLabel(goal.activity)}
-					</button>
-				{/each}
 				{#if showBundle}
 					<button
 						type="button"
@@ -538,6 +525,18 @@
 						5/10/15 Bundle
 					</button>
 				{/if}
+				{#each data.goals as goal}
+					<button
+						type="button"
+						class="activity-pill"
+						class:active={selectedActivity === goal.activity}
+						role="tab"
+						aria-selected={selectedActivity === goal.activity}
+						onclick={() => selectActivity(goal.activity)}
+					>
+						{activityLabel(goal.activity)}
+					</button>
+				{/each}
 			</div>
 		{/if}
 
@@ -675,8 +674,18 @@
 	{#if data.isFirstEntryOfYear}
 		<section class="log-card secondary-card">
 			<h2>Optional bodyweight challenges ({data.currentYear})</h2>
-			<p class="hint">You can choose optional bodyweight challenges with your first entry of the year. After that, change them in User Preferences.</p>
-			<BodyweightGoals year={data.currentYear} goals={data.goals} />
+			<p class="hint">You can keep or change your sport above, and choose optional bodyweight challenges, including the 5/10/15 Bundle, with your first entry of the year. After that, change them in User Preferences.</p>
+			<BodyweightGoals
+				year={data.currentYear}
+				goals={data.goals}
+				bundleCommitment={data.bundleCommitment
+					? {
+							pullups: data.bundleCommitment.pullups_target,
+							pushups: data.bundleCommitment.pushups_target,
+							squats: data.bundleCommitment.squats_target
+						}
+					: null}
+			/>
 		</section>
 	{:else if data.goals.length === 0}
 		<p class="hint center">Optional bodyweight challenges can be added in <a href="/profile">User Preferences</a>.</p>

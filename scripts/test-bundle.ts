@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import {
 	canLogBundle,
 	formatBundleBreakdown,
+	formatBundleCommitmentPreview,
 	formatBundleRecentLabel,
 	groupBodyweightEntriesForRecent
 } from '../src/lib/bodyweight.ts';
@@ -31,7 +32,12 @@ function assertEqual(actual: unknown, expected: unknown, label: string): void {
 assert(!canLogBundle([{ activity: 'pullups' }, { activity: 'pushups' }]), 'two activities cannot log a bundle');
 assert(
 	canLogBundle([{ activity: 'pullups' }, { activity: 'pushups' }, { activity: 'squats' }]),
-	'all three activities can log a bundle'
+	'all three activities can support a bundle commitment'
+);
+assertEqual(
+	formatBundleCommitmentPreview(2027),
+	'12,000 pull-ups · 24,000 push-ups · 36,000 body squats (2,400 sets/yr, ~6.6 sets/day)',
+	'recommended 2027 bundle commitment preview'
 );
 assertEqual(
 	formatBundleBreakdown(1),
@@ -98,7 +104,8 @@ const insertGoal = db.prepare(
 );
 insertGoal.run('user-1', 2026, 'pullups', 'starter', 5000);
 insertGoal.run('user-1', 2026, 'pushups', 'starter', 5000);
-assert(!userCanLogBundle(db, 'user-1', 2026), 'bundle stays hidden until squats are opted in');
+insertGoal.run('user-1', 2026, 'squats', 'starter', 10000);
+assert(!userCanLogBundle(db, 'user-1', 2026), 'individual pull-ups, push-ups, and squats do not unlock the bundle');
 
 let blocked = false;
 try {
@@ -112,10 +119,14 @@ try {
 } catch {
 	blocked = true;
 }
-assert(blocked, 'bundle insert is rejected without all three goals');
+assert(blocked, 'bundle insert is rejected without an explicit bundle commitment');
 
-insertGoal.run('user-1', 2026, 'squats', 'starter', 10000);
-assert(userCanLogBundle(db, 'user-1', 2026), 'bundle unlocks after all three goals');
+db.prepare(
+	`INSERT INTO bodyweight_bundle_commitments
+		(user_id, year, pullups_target, pushups_target, squats_target)
+	 VALUES (?, ?, ?, ?, ?)`
+).run('user-1', 2026, 12000, 24000, 36000);
+assert(userCanLogBundle(db, 'user-1', 2026), 'bundle unlocks after the explicit yearly commitment');
 
 const bundleId = insertBundleEntries(db, {
 	userId: 'user-1',

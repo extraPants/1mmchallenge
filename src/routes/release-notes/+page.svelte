@@ -16,7 +16,9 @@
 		<p>
 			Each year you can opt in to Pull-ups, Push-ups, Body squats, and Burpees. Goal tiers are fixed
 			multiples of 5,000, and a custom annual target shows a live daily-rep preview before you save.
-			Set these in User Preferences, or on your first entry of the year.
+			You can also opt in to the <strong>5/10/15 Bundle</strong>, with a recommended goal of 12,000
+			pull-ups, 24,000 push-ups, and 36,000 body squats. Set these in User Preferences, or on your
+			first entry of the year.
 		</p>
 	</section>
 
@@ -36,8 +38,8 @@
 			<strong>+ Log Activity</strong> opens one card for meters and opted-in bodyweight reps.
 			Thumb-friendly activity pills, a one-tap <strong>Daily goal</strong> chip, and
 			<strong>+5</strong> / <strong>+10</strong> / <strong>+15</strong> keep logging quick. If you
-			opted into Pull-ups, Push-ups, and Body squats, a <strong>5/10/15 Bundle</strong> pill logs one
-			set of 5 pull-ups, 10 push-ups, and 15 body squats together. Date and time stay collapsed as
+			opted into the <strong>5/10/15 Bundle</strong>, that pill sits right next to your sport and
+			logs one set of 5 pull-ups, 10 push-ups, and 15 body squats together. Date and time stay collapsed as
 			<strong>Today · Now</strong> until you need to change them. Recent Activity is filterable,
 			starts with the latest few entries, and Show all opens every matching entry for the year.
 		</p>

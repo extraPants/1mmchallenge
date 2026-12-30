@@ -198,6 +198,23 @@ export function availableYearsForUser(userId: string): number[] {
 	return [...years].sort((a, b) => b - a);
 }
 
+export type BundleCommitment = {
+	pullups_target: number;
+	pushups_target: number;
+	squats_target: number;
+};
+
+export function getBundleCommitment(userId: string, year: number): BundleCommitment | null {
+	const row = db
+		.prepare(
+			`SELECT pullups_target, pushups_target, squats_target
+			 FROM bodyweight_bundle_commitments
+			 WHERE user_id = ? AND year = ?`
+		)
+		.get(userId, year) as BundleCommitment | undefined;
+	return row ?? null;
+}
+
 export function isOptedIn(userId: string, year: number, activity: BodyweightActivity): boolean {
 	const row = db
 		.prepare('SELECT id FROM bodyweight_goals WHERE user_id = ? AND year = ? AND activity = ?')

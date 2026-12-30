@@ -28,7 +28,7 @@ A SvelteKit web application for tracking progress towards a 1 million meter chal
 - **Edit & Delete**: Users can edit or delete their own entries
 - **Recent Entries**: `/progress` shows the 5 most recent current-year meter and bodyweight entries, then **Show all** expands to every matching entry for the year
 - **Optional Bodyweight Challenges**: Independently opt in to pull-ups, push-ups, body squats, and/or burpees for the current year, then log reps the same way
-- **5/10/15 Bundle**: If you opted into pull-ups, push-ups, and body squats, `/progress` shows a 5/10/15 Bundle pill that logs those three activities together as one set. Recent Activity groups that set on the All filter and still shows each activity's reps when filtered.
+- **5/10/15 Bundle**: Opt in explicitly for the year, with a recommended goal of 12,000 pull-ups, 24,000 push-ups, and 36,000 body squats. `/progress` then shows a 5/10/15 Bundle pill next to the sport. Recent Activity groups that set on the All filter and still shows each activity's reps when filtered.
 
 ### Bodyweight Tiers
 Preset annual targets are fixed multiples of 5,000. The UI shows the approximate daily reps required, calculated as annual target divided by the days in the selected year.

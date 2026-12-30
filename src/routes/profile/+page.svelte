@@ -162,10 +162,21 @@
 	<div class="section">
 		<h2>Bodyweight challenges ({data.year})</h2>
 		<p class="warning">
-			⚠️ Warning: Changing a committed bodyweight goal or tier, or opting out of an activity, will
-			delete all current-year entries for that activity.
+			⚠️ Warning: Changing a committed bodyweight goal or tier, opting out of an activity, or
+			changing or leaving the 5/10/15 Bundle, uses the same confirmation as Change Sport. Changing
+			an annual goal or opting out deletes that activity's current-year entries.
 		</p>
-		<BodyweightGoals year={data.year} goals={data.goals} />
+		<BodyweightGoals
+			year={data.year}
+			goals={data.goals}
+			bundleCommitment={data.bundleCommitment
+				? {
+						pullups: data.bundleCommitment.pullups_target,
+						pushups: data.bundleCommitment.pushups_target,
+						squats: data.bundleCommitment.squats_target
+					}
+				: null}
+		/>
 	</div>
 	
 	<div class="section">
