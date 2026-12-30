@@ -1,13 +1,14 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	
 	let email = $state('');
 	let password = $state('');
 	let error = $state(
-		page.url.searchParams.get('error')
-			? 'Google sign-in could not be completed. Use a verified Google email that is not linked to a different account.'
-			: ''
+		page.url.searchParams.get('error') === 'link'
+			? 'Google sign-in needs the password for the existing account before those accounts can be connected.'
+			: page.url.searchParams.get('error')
+				? 'Google sign-in could not be completed. Use a verified Google email that is not linked to a different account.'
+				: ''
 	);
 	let loading = $state(false);
 	
@@ -30,7 +31,7 @@
 			const data = await res.json();
 			
 			if (res.ok) {
-				goto('/progress');
+				window.location.href = '/progress';
 			} else {
 				error = data.error || 'Login failed';
 			}
@@ -46,7 +47,7 @@
 	<h1>Log In</h1>
 	<p class="subtitle">Welcome back to the 1 Million Meter Challenge</p>
 	
-	<form onsubmit={(e) => { e.preventDefault(); handleSubmit(); }} autocomplete="on">
+	<form method="POST" onsubmit={(e) => { e.preventDefault(); handleSubmit(); }} autocomplete="on">
 		<div class="form-group">
 			<label for="email">Email</label>
 			<input

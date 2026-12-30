@@ -6,9 +6,13 @@
 /**
  * Get current date in Eastern Time as YYYY-MM-DD
  */
+function challengeTodayOverride(): string | null {
+	const value = typeof process !== 'undefined' ? process.env?.CHALLENGE_TODAY : undefined;
+	return value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null;
+}
+
 export function getEasternDate(): string {
-	const now = new Date();
-	return formatEasternDate(now);
+	return challengeTodayOverride() ?? formatEasternDate(new Date());
 }
 
 /**

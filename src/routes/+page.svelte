@@ -1,456 +1,365 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
 	import type { PageData } from './$types';
-	
+
 	let { data }: { data: PageData } = $props();
-	
-	function handleSignup() {
-		goto('/signup');
-	}
-	
-	function handleLogProgress() {
-		goto('/progress');
-	}
 
 	function formatDate(isoDate: string): string {
 		const [year, month, day] = isoDate.split('-').map(Number);
-		return new Date(year, month - 1, day).toLocaleDateString();
+		return `${month}/${day}/${year}`;
+	}
+
+	function displaySport(sport: string): string {
+		return sport === 'Run_Walk_int' ? 'Run/Walk' : sport;
+	}
+
+	function estimateDate(isoDate: string | null): string {
+		return isoDate ? formatDate(isoDate) : '—';
 	}
 </script>
 
 <div class="container">
 	<h1>1 Million Meter Challenge</h1>
-	<p class="subtitle">Track your progress towards 1 million meters!</p>
-	
+	<p class="subtitle">Track your progress towards 1 million meters and annual bodyweight rep goals!</p>
+
+	{#if data.awaitingGroup}
+		<div class="notice">
+			You're signed in, but an admin hasn't assigned you to a group yet. You can still log your own
+			progress and view the public leaderboard.
+		</div>
+	{/if}
+
 	<div class="leaderboard">
-		<h2>Leaderboard - {new Date().getFullYear()} Progress</h2>
-		
-		<!-- Desktop table view -->
-		<div class="table-container">
-			<table>
-				<thead>
-					<tr>
-						<th>Rank</th>
-						<th>Name</th>
-						<th>Sport</th>
-						<th>Progress</th>
-						<th>Total Meters</th>
-						<th>Daily Avg</th>
-						<th>Completion</th>
-					</tr>
-				</thead>
-				<tbody>
-					{#each data.leaderboard as user, index}
-						<tr class="clickable-row" onclick={() => window.location.href = `/user/${user.id}`}>
-							<td class="rank">#{index + 1}</td>
-							<td class="name">{user.name}</td>
-							<td class="sport">{user.sport}</td>
-							<td class="progress">
-								<div class="progress-bar">
-									<div class="progress-fill" style="width: {user.barPercent}%"></div>
-									<span class="progress-text">{user.percentage.toFixed(1)}%</span>
-								</div>
-							</td>
-							<td class="meters">{user.totalMeters.toLocaleString()}m</td>
-							<td class="avg">{user.dailyAverage.toLocaleString()}m/day</td>
-							<td class="completion">
-								{#if user.finishedOn}
-									Done {formatDate(user.finishedOn)}
-								{:else if user.estimatedCompletion}
-									Est. {formatDate(user.estimatedCompletion)}
-								{:else}
-									—
-								{/if}
-							</td>
-						</tr>
-					{/each}
-				</tbody>
-			</table>
-		</div>
-		
-		<!-- Mobile card view -->
-		<div class="card-container">
-					{#each data.leaderboard as user, index}
-				<a href="/user/{user.id}" class="leaderboard-card">
-					<div class="card-header">
-						<span class="card-rank">#{index + 1}</span>
-						<div class="card-name-sport">
-							<div class="card-name">{user.name}</div>
-							<div class="card-sport">{user.sport}</div>
-						</div>
-					</div>
-					<div class="card-progress">
-						<div class="card-progress-label">Progress</div>
-						<div class="progress-bar">
-							<div class="progress-fill" style="width: {user.barPercent}%"></div>
-							<span class="progress-text">{user.percentage.toFixed(1)}%</span>
-						</div>
-					</div>
-					<div class="card-stats">
-						<div class="card-stat">
-							<div class="card-stat-label">Total</div>
-							<div class="card-stat-value">{user.totalMeters.toLocaleString()}m</div>
-						</div>
-						<div class="card-stat">
-							<div class="card-stat-label">Daily Avg</div>
-							<div class="card-stat-value">{user.dailyAverage.toLocaleString()}m/day</div>
-						</div>
-						<div class="card-stat">
-							<div class="card-stat-label">Completion</div>
-							<div class="card-stat-value">
-								{#if user.finishedOn}
-									Done {formatDate(user.finishedOn)}
-								{:else if user.estimatedCompletion}
-									Est. {formatDate(user.estimatedCompletion)}
-								{:else}
-									—
-								{/if}
+		<h2>{data.groupName ? `${data.groupName} · ${data.currentYear}` : `Leaderboard · ${data.currentYear}`}</h2>
+
+		{#if data.leaderboard.length === 0}
+			<p class="empty">No participants to show on this leaderboard yet.</p>
+		{:else}
+			<div class="card-list">
+				{#each data.leaderboard as user, index}
+					<a class="leaderboard-card" href="/user/{user.id}">
+						<div class="card-header">
+							<div class="card-identity">
+								<span class="card-rank">#{index + 1}</span>
+								<span class="card-name">{user.name}</span>
 							</div>
+							<div class="card-meta">{displaySport(user.sport)} · {user.percentage.toFixed(1)}%</div>
 						</div>
-					</div>
-				</a>
-			{/each}
-		</div>
+						<div class="meter-bar" aria-hidden="true">
+							<div class="meter-fill" style="width: {user.barPercent}%"></div>
+						</div>
+						<div class="card-stats">
+							<div class="card-stat">
+								<div class="card-stat-label">Total</div>
+								<div class="card-stat-value">{user.totalLabel}</div>
+							</div>
+							{#if user.completedOn}
+								<div class="card-stat">
+									<div class="card-stat-label">Daily avg</div>
+									<div class="card-stat-value">{user.paceLabel}</div>
+								</div>
+								<div class="card-stat">
+									<div class="card-stat-label">Completed</div>
+									<div class="card-stat-value done">{formatDate(user.completedOn)}</div>
+								</div>
+							{:else}
+								<div class="card-stat">
+									<div class="card-stat-label">Needed/day</div>
+									<div class="card-stat-value">{user.neededLabel}</div>
+								</div>
+								<div class="card-stat">
+									<div class="card-stat-label">Est. finish</div>
+									<div class="card-stat-value">{estimateDate(user.estimates.year)}</div>
+								</div>
+							{/if}
+						</div>
+						{#if user.bodyweight.length > 0}
+							<div class="bw-list">
+								{#each user.bodyweight as challenge}
+									<div class="bw-strip">
+										<div class="bw-line">
+											<span>{challenge.label} · {challenge.total.toLocaleString()} / {challenge.target.toLocaleString()} ({challenge.percentage.toFixed(1)}%)</span>
+											{#if challenge.completedOn}
+												<span class="done">Done {formatDate(challenge.completedOn)} ({challenge.dailyAvgShort})</span>
+											{:else}
+												<span>Need {challenge.neededShort} · Est {estimateDate(challenge.estimates.year)}</span>
+											{/if}
+										</div>
+										<div class="bw-bar" aria-hidden="true">
+											<div
+												class="bw-fill"
+												class:done={Boolean(challenge.completedOn)}
+												style="width: {challenge.barPercent}%"
+											></div>
+										</div>
+									</div>
+								{/each}
+							</div>
+						{/if}
+					</a>
+				{/each}
+			</div>
+		{/if}
 	</div>
 </div>
 
 <style>
 	.container {
-		max-width: 1200px;
+		max-width: 720px;
 		margin: 0 auto;
-		padding: 1rem;
+		padding: 0.55rem 0.65rem 1.25rem;
 	}
-	
+
 	h1 {
 		text-align: center;
-		font-size: 2rem;
-		margin-bottom: 0.5rem;
+		font-size: 1.25rem;
+		margin-bottom: 0.1rem;
 		color: #002868;
 		font-weight: 700;
-		text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.1);
 	}
-	
+
 	.subtitle {
 		text-align: center;
-		font-size: 1rem;
+		font-size: 0.78rem;
 		color: #B22234;
-		margin-bottom: 1.5rem;
+		margin-bottom: 0.55rem;
 		font-weight: 500;
 	}
-	
-	@media (min-width: 768px) {
-		.container {
-			padding: 2rem;
-		}
-		
-		h1 {
-			font-size: 3rem;
-		}
-		
-		.subtitle {
-			font-size: 1.25rem;
-		}
+
+	.notice {
+		background: #fff3cd;
+		border: 1px solid #ffc107;
+		color: #856404;
+		padding: 0.55rem 0.7rem;
+		border-radius: 0.45rem;
+		margin-bottom: 0.55rem;
+		font-weight: 500;
+		font-size: 0.82rem;
 	}
-	
+
 	.leaderboard {
 		background: white;
 		border-radius: 0.5rem;
-		box-shadow: 0 4px 12px rgba(0, 40, 104, 0.2);
-		padding: 1rem;
+		box-shadow: 0 4px 12px rgba(0, 40, 104, 0.16);
+		padding: 0.55rem;
 		border: 2px solid #002868;
 	}
-	
+
 	.leaderboard h2 {
-		font-size: 1.5rem;
-		margin-bottom: 1rem;
+		font-size: 1rem;
+		margin-bottom: 0.45rem;
 		color: #002868;
 		text-align: center;
 		font-weight: 700;
 	}
-	
-	.table-container {
-		display: none;
-		overflow-x: auto;
+
+	.empty {
+		text-align: center;
+		padding: 1rem;
+		color: #002868;
 	}
-	
-	.card-container {
-		display: block;
+
+	.card-list {
+		display: grid;
+		gap: 8px;
 	}
-	
+
 	.leaderboard-card {
 		display: block;
 		background: #f9f9f9;
 		border: 1px solid #e0e8f5;
-		border-radius: 0.5rem;
-		padding: 1rem;
-		margin-bottom: 1rem;
+		border-radius: 0.45rem;
+		padding: 9px 11px;
 		text-decoration: none;
 		color: inherit;
-		transition: all 0.2s ease;
-		cursor: pointer;
 	}
-	
-	.leaderboard-card:hover {
-		background: #e0e8f5;
-		border-color: #002868;
-		transform: translateY(-2px);
-		box-shadow: 0 4px 12px rgba(0, 40, 104, 0.2);
-	}
-	
+
 	.card-header {
 		display: flex;
-		align-items: center;
-		gap: 1rem;
-		margin-bottom: 1rem;
+		justify-content: space-between;
+		align-items: baseline;
+		gap: 0.5rem;
+		margin-bottom: 0.28rem;
 	}
-	
+
+	.card-identity {
+		display: flex;
+		align-items: baseline;
+		gap: 0.35rem;
+		min-width: 0;
+	}
+
 	.card-rank {
-		font-size: 1.5rem;
+		font-size: 0.82rem;
 		font-weight: 700;
 		color: #002868;
-		min-width: 2.5rem;
-		text-align: center;
 	}
-	
-	.card-name-sport {
-		flex: 1;
-	}
-	
+
 	.card-name {
-		font-size: 1.125rem;
-		font-weight: 600;
+		font-size: 0.92rem;
+		font-weight: 700;
 		color: #002868;
-		margin-bottom: 0.25rem;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
-	
-	.card-sport {
-		font-size: 0.875rem;
+
+	.card-meta {
+		font-size: 0.72rem;
+		font-weight: 600;
 		color: #B22234;
+		white-space: nowrap;
 	}
-	
-	.card-progress {
-		margin-bottom: 1rem;
+
+	.meter-bar,
+	.bw-bar {
+		width: 100%;
+		background: #e0e8f5;
+		border-radius: 999px;
+		overflow: hidden;
 	}
-	
-	.card-progress-label {
-		font-size: 0.875rem;
-		color: #666;
-		margin-bottom: 0.5rem;
-		font-weight: 500;
+
+	.meter-bar {
+		height: 6px;
 	}
-	
+
+	.meter-fill {
+		height: 100%;
+		background: linear-gradient(90deg, #B22234 0%, #ff4444 100%);
+	}
+
 	.card-stats {
 		display: grid;
 		grid-template-columns: repeat(3, 1fr);
-		gap: 1rem;
+		gap: 0.35rem;
+		margin-top: 0.35rem;
 	}
-	
-	.card-stat {
-		text-align: center;
-	}
-	
+
 	.card-stat-label {
-		font-size: 0.75rem;
-		color: #666;
-		margin-bottom: 0.25rem;
+		font-size: 0.64rem;
+		color: #66758f;
+		line-height: 1.1;
 	}
-	
+
 	.card-stat-value {
-		font-size: 0.875rem;
+		font-size: 0.78rem;
+		font-weight: 700;
+		color: #002868;
+		line-height: 1.2;
+	}
+
+	.done {
+		color: #1b7a3a;
+	}
+
+	.bw-list {
+		margin-top: 7px;
+		padding-top: 6px;
+		border-top: 1px solid #e0e8f5;
+		display: grid;
+		gap: 6px;
+	}
+
+	.bw-line {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		align-items: baseline;
+		gap: 0.15rem 0.5rem;
+		font-size: 0.7rem;
 		font-weight: 600;
 		color: #002868;
+		margin-bottom: 0.18rem;
 	}
-	
-	table {
-		width: 100%;
-		border-collapse: collapse;
+
+	.bw-line span:first-child {
+		min-width: 0;
+		flex: 1 1 11rem;
 	}
-	
-	@media (min-width: 768px) {
-		.leaderboard {
-			padding: 2rem;
-		}
-		
-		.leaderboard h2 {
-			font-size: 2rem;
-			margin-bottom: 1.5rem;
-		}
-		
-		.table-container {
-			display: block;
-		}
-		
-		.card-container {
-			display: none;
-		}
+
+	.bw-line span:last-child {
+		white-space: nowrap;
+		margin-left: auto;
 	}
-	
-	thead {
-		background: linear-gradient(90deg, #002868 0%, #1a4a8a 100%);
+
+	.bw-bar {
+		height: 4px;
 	}
-	
-	th {
-		padding: 1rem;
-		text-align: left;
-		font-weight: 600;
-		color: #ffffff;
-		border-bottom: 2px solid #B22234;
-	}
-	
-	td {
-		padding: 1rem;
-		border-bottom: 1px solid #e0e8f5;
-	}
-	
-	tbody tr:hover {
-		background-color: #f0f4ff;
-	}
-	
-	.clickable-row {
-		cursor: pointer;
-		transition: background-color 0.2s ease;
-	}
-	
-	.clickable-row:hover {
-		background-color: #e0e8f5 !important;
-		transform: scale(1.01);
-		box-shadow: 0 2px 8px rgba(0, 40, 104, 0.15);
-	}
-	
-	.rank {
-		font-weight: 600;
-		color: #002868;
-		text-align: center;
-	}
-	
-	.name {
-		font-weight: 500;
-	}
-	
-	.progress {
-		min-width: 200px;
-	}
-	
-	.progress-bar {
-		position: relative;
-		width: 100%;
-		height: 24px;
-		background-color: #e0e8f5;
-		border-radius: 12px;
-		overflow: hidden;
-		border: 1px solid #002868;
-	}
-	
-	.progress-fill {
+
+	.bw-fill {
 		height: 100%;
-		background: linear-gradient(90deg, #B22234 0%, #ff4444 100%);
-		transition: width 0.3s ease;
+		background: #3d6cb3;
 	}
-	
-	.progress-text {
-		position: absolute;
-		top: 50%;
-		left: 50%;
-		transform: translate(-50%, -50%);
-		font-size: 0.75rem;
-		font-weight: 600;
-		color: #333;
-		z-index: 1;
+
+	.bw-fill.done {
+		background: #1b7a3a;
 	}
-	
-	.meters {
-		font-weight: 500;
+
+	@media (min-width: 768px) {
+		.container {
+			padding: 1.25rem;
+		}
+
+		h1 {
+			font-size: 2rem;
+		}
+
+		.subtitle {
+			font-size: 1rem;
+			margin-bottom: 0.9rem;
+		}
+
+		.leaderboard {
+			padding: 0.9rem;
+		}
+
+		.leaderboard h2 {
+			font-size: 1.25rem;
+		}
 	}
-	
-	.avg {
-		color: #666;
-	}
-	
-	.completion {
-		color: #666;
-	}
-	
-	/* Dark mode styles */
-	:global([data-theme='dark']) .leaderboard {
+
+	:global([data-theme='dark']) .leaderboard,
+	:global([data-theme='dark']) .leaderboard-card {
 		background: #1e2749;
 		border-color: #4a5d8a;
 	}
-	
-	:global([data-theme='dark']) h1 {
-		color: #e0e8f5;
-	}
-	
-	:global([data-theme='dark']) .subtitle {
-		color: #ff6b6b;
-	}
-	
-	:global([data-theme='dark']) .leaderboard h2 {
-		color: #e0e8f5;
-	}
-	
-	:global([data-theme='dark']) td {
-		border-bottom-color: #2a3a5a;
-		color: #e0e8f5;
-	}
-	
-	:global([data-theme='dark']) tbody tr:hover {
-		background-color: #2a3a5a;
-	}
-	
-	:global([data-theme='dark']) .rank {
-		color: #a0b4d0;
-	}
-	
-	:global([data-theme='dark']) .progress-bar {
-		background-color: #2a3a5a;
-		border-color: #4a5d8a;
-	}
-	
-	:global([data-theme='dark']) .progress-text {
-		color: #ffffff;
-	}
-	
-	:global([data-theme='dark']) .avg,
-	:global([data-theme='dark']) .completion {
-		color: #a0b4d0;
-	}
-	
-	/* Dark mode card styles */
+
 	:global([data-theme='dark']) .leaderboard-card {
 		background: #2a3a5a;
-		border-color: #4a5d8a;
 	}
-	
-	:global([data-theme='dark']) .card-rank {
+
+	:global([data-theme='dark']) h1,
+	:global([data-theme='dark']) .leaderboard h2,
+	:global([data-theme='dark']) .card-rank,
+	:global([data-theme='dark']) .card-name,
+	:global([data-theme='dark']) .card-stat-value,
+	:global([data-theme='dark']) .bw-line,
+	:global([data-theme='dark']) .empty {
 		color: #e0e8f5;
 	}
-	
-	:global([data-theme='dark']) .card-name {
-		color: #e0e8f5;
-	}
-	
-	:global([data-theme='dark']) .card-sport {
+
+	:global([data-theme='dark']) .subtitle,
+	:global([data-theme='dark']) .card-meta {
 		color: #ff6b6b;
 	}
-	
-	:global([data-theme='dark']) .card-progress-label {
-		color: #a0b4d0;
+
+	:global([data-theme='dark']) .notice {
+		background: #3a2a1a;
+		border-color: #ffc107;
+		color: #ffe8a3;
 	}
-	
+
+	:global([data-theme='dark']) .meter-bar,
+	:global([data-theme='dark']) .bw-bar,
+	:global([data-theme='dark']) .bw-list {
+		background: #243352;
+		border-color: #4a5d8a;
+	}
+
 	:global([data-theme='dark']) .card-stat-label {
 		color: #a0b4d0;
 	}
-	
-	:global([data-theme='dark']) .card-stat-value {
-		color: #e0e8f5;
-	}
-	
-	:global([data-theme='dark']) .clickable-row:hover {
-		background-color: #2a3a5a !important;
-	}
-	
-	:global([data-theme='dark']) .leaderboard-card:hover {
-		background: #2a3a5a;
-		border-color: #4a5d8a;
+
+	:global([data-theme='dark']) .done {
+		color: #7ddea0;
 	}
 </style>

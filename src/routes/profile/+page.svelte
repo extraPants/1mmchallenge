@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
 	import type { PageData } from './$types';
+	import BodyweightGoals from '$lib/components/BodyweightGoals.svelte';
 	
 	let { data }: { data: PageData } = $props();
 	
@@ -149,6 +149,34 @@
 			<div class="info-label">Current Sport</div>
 			<div class="info-value">{data.user.sport}</div>
 		</div>
+		<div class="info-group">
+			<div class="info-label">Group</div>
+			<div class="info-value">{data.groupName ?? 'Awaiting assignment'}</div>
+		</div>
+		<div class="info-group">
+			<div class="info-label">Public leaderboard</div>
+			<div class="info-value">{data.showOnPublicLeaderboard ? 'Visible' : 'Hidden until an admin enables it'}</div>
+		</div>
+	</div>
+
+	<div class="section">
+		<h2>Bodyweight challenges ({data.year})</h2>
+		<p class="warning">
+			⚠️ Warning: Changing a committed bodyweight goal or tier, opting out of an activity, or
+			changing or leaving the 5/10/15 Bundle, uses the same confirmation as Change Sport. Changing
+			an annual goal or opting out deletes that activity's current-year entries.
+		</p>
+		<BodyweightGoals
+			year={data.year}
+			goals={data.goals}
+			bundleCommitment={data.bundleCommitment
+				? {
+						pullups: data.bundleCommitment.pullups_target,
+						pushups: data.bundleCommitment.pushups_target,
+						squats: data.bundleCommitment.squats_target
+					}
+				: null}
+		/>
 	</div>
 	
 	<div class="section">

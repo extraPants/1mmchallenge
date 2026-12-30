@@ -1,6 +1,4 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
-	
 	let name = $state('');
 	let email = $state('');
 	let password = $state('');
@@ -38,7 +36,7 @@
 			const data = await res.json();
 			
 			if (res.ok) {
-				goto('/progress');
+				window.location.href = '/progress';
 			} else {
 				error = data.error || 'Signup failed';
 			}
@@ -54,7 +52,7 @@
 	<h1>Sign Up</h1>
 	<p class="subtitle">Join the 1 Million Meter Challenge</p>
 	
-	<form onsubmit={(e) => { e.preventDefault(); handleSubmit(); }} autocomplete="on">
+	<form method="POST" onsubmit={(e) => { e.preventDefault(); handleSubmit(); }} autocomplete="on">
 		<div class="form-group">
 			<label for="name">Name</label>
 			<input

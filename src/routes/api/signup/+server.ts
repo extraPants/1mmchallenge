@@ -6,6 +6,7 @@ import bcrypt from 'bcryptjs';
 import { generateId } from 'lucia';
 import { normalizeEmail } from '$lib/email';
 import { clientAddress, rateLimit } from '$lib/rate-limit';
+import { bootstrapAdmins, grantAdminIfListed } from '$lib/admin';
 
 export const POST: RequestHandler = async (event) => {
 	try {
@@ -39,13 +40,11 @@ export const POST: RequestHandler = async (event) => {
 		const userId = generateId(15);
 
 		// Create new user
-		db.prepare('INSERT INTO users (id, name, email, sport, password_hash) VALUES (?, ?, ?, ?, ?)').run(
-			userId,
-			name,
-			normalizedEmail,
-			sport,
-			passwordHash
-		);
+		db.prepare(
+			'INSERT INTO users (id, name, email, sport, password_hash, is_admin, group_id, show_on_public_leaderboard) VALUES (?, ?, ?, ?, ?, 0, NULL, 0)'
+		).run(userId, name, normalizedEmail, sport, passwordHash);
+		grantAdminIfListed(normalizedEmail);
+		bootstrapAdmins();
 
 		// Create session with Lucia
 		const session = await lucia.createSession(userId, {});

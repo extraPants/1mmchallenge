@@ -2,974 +2,370 @@
 	import type { PageData } from './$types';
 	import { formatEasternDateTime } from '$lib/timezone';
 	import { goto } from '$app/navigation';
-	
+	import CompactSummary from '$lib/components/CompactSummary.svelte';
+	import GroupBests from '$lib/components/GroupBests.svelte';
+	import ProgressChart from '$lib/components/ProgressChart.svelte';
+	import {
+		activityLabel,
+		formatBundleRecentLabel,
+		groupBodyweightEntriesForRecent,
+		type BodyweightActivity
+	} from '$lib/bodyweight';
+
 	let { data }: { data: PageData } = $props();
-	
+
+	type RecentFilter = 'all' | 'meters' | BodyweightActivity;
+
+	let recentFilter = $state<RecentFilter>('all');
+	let showAllEntries = $state(false);
+	const PREVIEW_COUNT = 5;
+
 	function handleYearChange(event: Event) {
-		const target = event.target as HTMLSelectElement;
-		const year = target.value;
+		const year = (event.target as HTMLSelectElement).value;
 		goto(`/user/${data.user?.id}?year=${year}`);
 	}
 
-	function formatGoalDate(isoDate: string | null): string {
-		if (!isoDate) return '—';
+	function formatDate(isoDate: string): string {
 		const [year, month, day] = isoDate.split('-').map(Number);
-		return new Date(year, month - 1, day).toLocaleDateString();
+		return `${month}/${day}/${year}`;
 	}
-	
-	// Calculate monthly totals for the selected year
-	const monthlyData = $derived.by(() => {
-		const months = Array.from({ length: 12 }, (_, i) => ({ month: i + 1, meters: 0 }));
-		
-		if (data.entries) {
-			data.entries.forEach(entry => {
-				// Split "2026-01-01" into [2026, 01, 01]
-				const [year, month, day] = entry.entry_date.split('-').map(Number);
-				// month is already 1-indexed from the string, so just use it
-				if (year === data.selectedYear) {
-					months[month - 1].meters += entry.meters;
-				}
-			});
-		}
-		
-		return months;
-	});
 
-	// Calculate max value for scaling (dynamic per user/year)
-	const maxMeters = $derived(Math.max(...monthlyData.map((m: { month: number; meters: number }) => m.meters), 1));
-	
-	// Function to round up to a nice number
-	function roundUpToNiceNumber(value: number): number {
-		if (value === 0) return 0;
-		const magnitude = Math.pow(10, Math.floor(Math.log10(value)));
-		const normalized = value / magnitude;
-		let nice;
-		if (normalized <= 1) nice = 1;
-		else if (normalized <= 2) nice = 2;
-		else if (normalized <= 5) nice = 5;
-		else nice = 10;
-		return nice * magnitude;
+	function displaySport(sport: string): string {
+		return sport === 'Run_Walk_int' ? 'Run/Walk' : sport;
 	}
-	
-	// Function to format number with "k" suffix (rounded to nearest thousand)
-	function formatWithK(value: number): string {
-		if (value === 0) return '0';
-		const rounded = Math.round(value / 1000);
-		return `${rounded}k`;
+
+	const sportName = $derived(data.user ? displaySport(data.user.sport) : '');
+	const activityFilters = $derived.by(() => {
+		const seen = new Set<BodyweightActivity>();
+		for (const entry of data.bodyweightEntries) seen.add(entry.activity);
+		return [...seen];
+	});
+
+	const recentItems = $derived.by(() => {
+		const meterItems = data.entries.map((entry) => ({
+			key: `meters-${entry.id}`,
+			filter: 'meters' as RecentFilter,
+			label: sportName,
+			amount: `${entry.meters.toLocaleString()}m`,
+			entry_date: entry.entry_date,
+			entry_time: entry.entry_time,
+			entry_timestamp: entry.entry_timestamp,
+			created_at: entry.created_at
+		}));
+		const bodyItems = groupBodyweightEntriesForRecent(
+			data.bodyweightEntries,
+			recentFilter === 'all'
+		).map((grouped) => {
+			if (grouped.kind === 'bundle') {
+				const entry = grouped.representative;
+				return {
+					key: `bundle-${grouped.bundleId}`,
+					filter: 'all' as RecentFilter,
+					label: '5/10/15 Bundle',
+					amount: formatBundleRecentLabel(grouped.sets),
+					entry_date: entry.entry_date,
+					entry_time: entry.entry_time,
+					entry_timestamp: entry.entry_timestamp,
+					created_at: entry.created_at
+				};
+			}
+			const entry = grouped.entry;
+			return {
+				key: `bw-${entry.id}`,
+				filter: entry.activity as RecentFilter,
+				label: activityLabel(entry.activity),
+				amount: `${entry.reps.toLocaleString()} reps`,
+				entry_date: entry.entry_date,
+				entry_time: entry.entry_time,
+				entry_timestamp: entry.entry_timestamp,
+				created_at: entry.created_at
+			};
+		});
+		return [...meterItems, ...bodyItems].sort((a, b) => sortValue(b) - sortValue(a));
+	});
+
+	const filteredRecent = $derived(
+		recentFilter === 'all' ? recentItems : recentItems.filter((item) => item.filter === recentFilter)
+	);
+	const visibleRecent = $derived(showAllEntries ? filteredRecent : filteredRecent.slice(0, PREVIEW_COUNT));
+
+	function sortValue(item: { entry_timestamp: string | null; created_at: string; entry_date: string; entry_time: string | null }): number {
+		if (item.entry_timestamp) return new Date(item.entry_timestamp).getTime();
+		if (item.created_at) return new Date(item.created_at).getTime();
+		return new Date(`${item.entry_date}T${item.entry_time || '12:00'}:00`).getTime();
 	}
-	
-	// Calculate y-axis tick values with nice round numbers
-	const yAxisData = $derived.by(() => {
-		if (maxMeters === 0) return { ticks: [0], niceMax: 0 };
-		
-		// Round up the max to a nice number
-		const niceMax = roundUpToNiceNumber(maxMeters);
-		
-		// Determine a nice interval (try to get 4-5 ticks)
-		let interval = niceMax / 4;
-		const magnitude = Math.pow(10, Math.floor(Math.log10(interval)));
-		const normalized = interval / magnitude;
-		let niceInterval;
-		if (normalized <= 1) niceInterval = 1 * magnitude;
-		else if (normalized <= 2) niceInterval = 2 * magnitude;
-		else if (normalized <= 5) niceInterval = 5 * magnitude;
-		else niceInterval = 10 * magnitude;
-		
-		// Generate ticks
-		const ticks = [];
-		for (let value = 0; value <= niceMax; value += niceInterval) {
-			ticks.push(Math.round(value));
-		}
-		
-		// Ensure we have at least the max value
-		if (ticks[ticks.length - 1] < niceMax) {
-			ticks.push(Math.round(niceMax));
-		}
-		
-		return { ticks, niceMax };
-	});
-	
-	const yAxisTicks = $derived(yAxisData.ticks);
-	const niceMax = $derived(yAxisData.niceMax);
-	
-	// Month names
-	const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-	// Calculate weekly totals for the selected year
-	const weeklyData = $derived.by(() => {
-		const weeks = Array.from({ length: 52 }, (_, i) => ({ week: i + 1, meters: 0 }));
-		if (data.entries) {
-			data.entries.forEach(entry => {
-				const [year, month, day] = entry.entry_date.split('-').map(Number);
-				if (year === data.selectedYear) {
-					// Get day of year to calculate the 1-52 week index
-					const date = new Date(year, month - 1, day);
-					const start = new Date(year, 0, 0);
-					const diff = (date.getTime() - start.getTime()) + ((start.getTimezoneOffset() - date.getTimezoneOffset()) * 60 * 1000);
-					const oneDay = 1000 * 60 * 60 * 24;
-					const dayOfYear = Math.floor(diff / oneDay);
-					
-					let week = Math.ceil(dayOfYear / 7);
-					if (week > 52) week = 52; // Handle the 365th/366th day
-					
-					weeks[week - 1].meters += entry.meters;
-				}
-			});
-		}
-		return weeks;
-	});
-
-	// Calculate max value for scaling (dynamic per user/year)
-	const maxWeeklyMeters = $derived(Math.max(...weeklyData.map((m: { week: number; meters: number }) => m.meters), 1));
-	// Calculate y-axis tick values with nice round numbers
-	const yAxisDataWeekly = $derived.by(() => {
-		// maxWeeklyMeters is guaranteed to be at least 1 due to your Math.max(..., 1)
-		const niceWeeklyMax = roundUpToNiceNumber(maxWeeklyMeters);
-		
-		let interval = niceWeeklyMax / 4;
-		const magnitude = Math.pow(10, Math.floor(Math.log10(interval)));
-		const normalized = interval / magnitude;
-		let niceInterval;
-		
-		if (normalized <= 1) niceInterval = 1 * magnitude;
-		else if (normalized <= 2) niceInterval = 2 * magnitude;
-		else if (normalized <= 5) niceInterval = 5 * magnitude;
-		else niceInterval = 10 * magnitude;
-		
-		const ticks: number[] = [];
-		for (let value = 0; value <= niceWeeklyMax; value += niceInterval) {
-			ticks.push(Math.round(value));
-		}
-		
-		if (ticks[ticks.length - 1] < niceWeeklyMax) {
-			ticks.push(Math.round(niceWeeklyMax));
-		}
-		
-		return { ticks, niceWeeklyMax };
-	});
-	
-	const yAxisTicksWeekly = $derived(yAxisDataWeekly.ticks);
-	const niceMaxWeekly = $derived(yAxisDataWeekly.niceWeeklyMax);
-	// Week names
-	const weekNames = ['W1', 'W2', 'W3', 'W4', 'W5', 'W6', 'W7', 'W8', 'W9', 'W10', 'W11', 'W12', 'W13', 'W14', 'W15', 'W16', 'W17', 'W18', 'W19', 'W20', 'W21', 'W22', 'W23', 'W24', 'W25', 'W26', 'W27', 'W28', 'W29', 'W30', 'W31', 'W32', 'W33', 'W34', 'W35', 'W36', 'W37', 'W38', 'W39', 'W40', 'W41', 'W42', 'W43', 'W44', 'W45', 'W46', 'W47', 'W48', 'W49', 'W50', 'W51', 'W52'];
-
-	const bestMonth = $derived.by(() => {
-		const best = monthlyData.reduce((top, month) => (month.meters > top.meters ? month : top));
-		return best.meters > 0 ? best : null;
-	});
-
-	const bestWeek = $derived.by(() => {
-		const best = weeklyData.reduce((top, week) => (week.meters > top.meters ? week : top));
-		return best.meters > 0 ? best : null;
-	});
-
-	function weekRange(year: number, week: number): string {
-		const start = new Date(year, 0, (week - 1) * 7 + 1);
-		const yearEnd = new Date(year, 11, 31);
-		const end = new Date(year, 0, week * 7);
-		const last = week === 52 || end > yearEnd ? yearEnd : end;
-		const fmt = (date: Date) => date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-		return `${fmt(start)}–${fmt(last)}`;
+	function displayWhen(item: { entry_timestamp: string | null; entry_date: string; entry_time: string | null }) {
+		return item.entry_timestamp
+			? formatEasternDateTime(item.entry_timestamp)
+			: { date: item.entry_date, time: item.entry_time || '—' };
 	}
 </script>
 
 <div class="container">
-	{#if !data.user}
+	{#if !data.user || !data.pacing || !data.meterComparisons}
 		<h1>User Not Found</h1>
 		<p>The user you're looking for doesn't exist.</p>
 		<a href="/" class="btn btn-secondary">Back to Leaderboard</a>
 	{:else}
-		<h1>{data.user.name}</h1>
-		<p class="sport">Sport: {data.user.sport}</p>
-		
-		<div class="year-selector">
-			<label for="year-select">View Year:</label>
-			<select id="year-select" value={data.selectedYear} onchange={handleYearChange}>
-				{#each data.availableYears as year}
-					<option value={year} selected={year === data.selectedYear}>{year}</option>
-				{/each}
-			</select>
-		</div>
-		
-		<div class="stats">
-			<div class="stat-card">
-				<div class="stat-label">Total Progress ({data.selectedYear} · {data.user.sport})</div>
-				<div class="stat-value">{data.totalMeters.toLocaleString()}m</div>
-				<div class="progress-bar-large">
-					<div class="progress-fill-large" style="width: {data.barPercent}%"></div>
-					<span class="progress-text-large">{data.percentage.toFixed(1)}%</span>
-				</div>
-			</div>
-			<div class="stat-card">
-				<div class="stat-label">Pace ({data.selectedYear})</div>
-				<div class="estimate-list">
-					<div class="estimate-row">
-						<span>Year pace</span>
-						<span>{data.paces.year.toLocaleString()} m/day</span>
-					</div>
-					<div class="estimate-row">
-						<span>Last 7 days</span>
-						<span>{data.paces.week.toLocaleString()} m/7 day</span>
-					</div>
-					<div class="estimate-row">
-						<span>Last 30 days</span>
-						<span>{data.paces.month.toLocaleString()} m/30 day</span>
-					</div>
-				</div>
-			</div>
-			<div class="stat-card">
-				<div class="stat-label">Estimated Completion</div>
-				<div class="estimate-list">
-					<div class="estimate-row">
-						<span>Year pace</span>
-						<span>{data.finishedOn ? `Done ${formatGoalDate(data.finishedOn)}` : formatGoalDate(data.estimates.year)}</span>
-					</div>
-					<div class="estimate-row">
-						<span>Last 7 days</span>
-						<span>{data.finishedOn ? '—' : formatGoalDate(data.estimates.week)}</span>
-					</div>
-					<div class="estimate-row">
-						<span>Last 30 days</span>
-						<span>{data.finishedOn ? '—' : formatGoalDate(data.estimates.month)}</span>
-					</div>
-				</div>
-			</div>
-			<div class="stat-card">
-				<div class="stat-label">Best Month</div>
-				<div class="stat-value">{bestMonth ? monthNames[bestMonth.month - 1] : '—'}</div>
-				<div class="stat-detail">{bestMonth ? `${bestMonth.meters.toLocaleString()}m` : ''}</div>
-			</div>
-			<div class="stat-card">
-				<div class="stat-label">Best Week</div>
-				<div class="stat-value">{bestWeek ? weekNames[bestWeek.week - 1] : '—'}</div>
-				<div class="stat-detail">
-					{#if bestWeek}
-						{weekRange(data.selectedYear, bestWeek.week)} · {bestWeek.meters.toLocaleString()}m
-					{/if}
-				</div>
-			</div>
-		</div>
-		
-		
-		
-		<div class="chart-section">
-			<h2>Monthly Progress for {data.selectedYear}</h2>
-			<div class="chart-container">
-				<div class="chart-wrapper">
-					<div class="y-axis">
-						{#each yAxisTicks.slice().reverse() as tick, i}
-							{@const position = ((yAxisTicks.length - 1 - i) / (yAxisTicks.length - 1)) * 100}
-							<div class="y-axis-tick" style="bottom: {position}%">
-								<span class="y-axis-label">{formatWithK(tick)}</span>
-							</div>
-						{/each}
-					</div>
-					<div class="chart">
-						{#each monthlyData as monthData, index}
-							{@const height = niceMax > 0 ? (monthData.meters / niceMax) * 100 : 0}
-							<div class="bar-wrapper">
-								<div 
-									class="bar" 
-									style="height: {height}%"
-									title="{monthNames[index]}: {monthData.meters.toLocaleString()}m"
-								>
-									<div class="bar-value" style="opacity: {monthData.meters > 0 ? 1 : 0}">
-										{monthData.meters > 0 ? formatWithK(monthData.meters) : ''}
-									</div>
-								</div>
-								<div class="bar-label">{monthNames[index]}</div>
-							</div>
-						{/each}
-					</div>
-				</div>
-			</div>
+		<div class="topbar">
+			<a href="/" class="back-link">← Leaderboard</a>
+			<label class="year-select">
+				<span>Year</span>
+				<select value={data.selectedYear} onchange={handleYearChange}>
+					{#each data.availableYears as year}
+						<option value={year} selected={year === data.selectedYear}>{year}</option>
+					{/each}
+				</select>
+			</label>
 		</div>
 
-		<div class="chart-section">
-			<h2>Weekly Progress for {data.selectedYear}</h2>
-			<div class="chart-container">
-				<div class="chart-wrapper">
-					<div class="y-axis">
-						{#each yAxisTicksWeekly.slice().reverse() as tick, i}
-							{@const position = ((yAxisTicksWeekly.length - 1 - i) / (yAxisTicksWeekly.length - 1)) * 100}
-							<div class="y-axis-tick" style="bottom: {position}%">
-								<span class="y-axis-label">{formatWithK(tick)}</span>
-							</div>
-						{/each}
-					</div>
-					<div class="chart">
-						{#each weeklyData as weekData, index}
-							{@const height = niceMaxWeekly > 0 ? (weekData.meters / niceMaxWeekly) * 100 : 0}
-							<div class="bar-wrapper">
-								<div 
-									class="bar" 
-									style="height: {height}%"
-									title="{weekNames[index]}: {weekData.meters.toLocaleString()}m"
-								>
-									<div class="bar-value" style="opacity: {weekData.meters > 0 ? 1 : 0}">
-										{weekData.meters > 0 ? formatWithK(weekData.meters) : ''}
-									</div>
-								</div>
-								<div class="bar-label">{weekNames[index]}</div>
-							</div>
-						{/each}
-					</div>
-				</div>
-			</div>
-		</div>
-		
-		<div class="entries-section">
+		<CompactSummary
+			title={data.user.name}
+			meta={`${data.groupName ?? 'Public'} · ${sportName} · ${data.selectedYear}`}
+			pacing={data.pacing}
+			paceLabel={data.paceLabel}
+			neededLabel={data.neededLabel}
+			bodyweightPacing={data.bodyweightPacing}
+			year={data.selectedYear}
+			{sportName}
+			heading="h1"
+		/>
+
+		<GroupBests
+			cohortLabel={data.cohortLabel}
+			groupName={data.groupName}
+			meterComparisons={data.meterComparisons}
+			repComparisons={data.repComparisons}
+			hasBodyweightComparison={data.hasBodyweightComparison}
+		/>
+
+		<ProgressChart
+			meterMonthly={data.meterMonthly}
+			meterWeekly={data.meterWeekly}
+			repMonthly={data.repMonthly}
+			repWeekly={data.repWeekly}
+			hasBodyweightComparison={data.hasBodyweightComparison}
+		/>
+
+		<section class="panel">
 			<h2>Entries for {data.selectedYear}</h2>
-			{#if data.entries.length > 0}
-				<!-- Desktop table view -->
-				<div class="table-container">
-					<table>
-						<thead>
-							<tr>
-								<th>Date</th>
-								<th>Week</th>
-								<th>Time (ET)</th>
-								<th>Meters</th>
-							</tr>
-						</thead>
-						<tbody>
-							{#each data.entries as entry}
-								{@const displayTime = entry.entry_timestamp ? formatEasternDateTime(entry.entry_timestamp) : { date: entry.entry_date, time: entry.entry_time || '—' }}
-								{@const dateParts = displayTime.date.split('-')}
-								{@const [year, month, day] = entry.entry_date.split('-').map(Number)}
-								{@const date = new Date(year, month - 1, day)}
-								{@const start = new Date(year, 0, 0)}
-								{@const diff = (date.getTime() - start.getTime()) + ((start.getTimezoneOffset() - date.getTimezoneOffset()) * 60 * 1000)}
-								{@const oneDay = 1000 * 60 * 60 * 24}
-								{@const dayOfYear = Math.floor(diff / oneDay)}
-								{@const week = Math.ceil(dayOfYear / 7)}
-								<tr>
-									<td>{dateParts[1]}/{dateParts[2]}/{dateParts[0]}</td>
-									<td>{weekNames[week - 1]}</td>
-									<td>{displayTime.time}</td>
-									<td>{entry.meters.toLocaleString()}m</td>
-								</tr>
-							{/each}
-						</tbody>
-					</table>
-				</div>
-				
-				<!-- Mobile card view -->
-				<div class="card-container">
-					{#each data.entries as entry}
-						{@const displayTime = entry.entry_timestamp ? formatEasternDateTime(entry.entry_timestamp) : { date: entry.entry_date, time: entry.entry_time || '—' }}
-						{@const dateParts = displayTime.date.split('-')}
-						{@const [year, month, day] = entry.entry_date.split('-').map(Number)}
-						{@const date = new Date(year, month - 1, day)}
-						{@const start = new Date(year, 0, 0)}
-						{@const diff = (date.getTime() - start.getTime()) + ((start.getTimezoneOffset() - date.getTimezoneOffset()) * 60 * 1000)}
-						{@const oneDay = 1000 * 60 * 60 * 24}
-						{@const dayOfYear = Math.floor(diff / oneDay)}
-						{@const week = Math.ceil(dayOfYear / 7)}
-						<div class="entry-card">
-							<div class="entry-card-header">
-								<div class="entry-date-time">
-									<div class="entry-date">{dateParts[1]}/{dateParts[2]}/{dateParts[0]}</div>
-									<div class="entry-time">{displayTime.time} {weekNames[week - 1]}</div>
-								</div>
-								<div class="entry-meters">{entry.meters.toLocaleString()}m</div>
+			<div class="filter-row">
+				<button type="button" class="filter-pill" class:active={recentFilter === 'all'} onclick={() => { recentFilter = 'all'; showAllEntries = false; }}>All</button>
+				<button type="button" class="filter-pill" class:active={recentFilter === 'meters'} onclick={() => { recentFilter = 'meters'; showAllEntries = false; }}>{sportName}</button>
+				{#each activityFilters as activity}
+					<button
+						type="button"
+						class="filter-pill"
+						class:active={recentFilter === activity}
+						onclick={() => { recentFilter = activity; showAllEntries = false; }}
+					>
+						{activityLabel(activity)}
+					</button>
+				{/each}
+			</div>
+			{#if visibleRecent.length > 0}
+				<div class="entry-list">
+					{#each visibleRecent as item}
+						{@const when = displayWhen(item)}
+						<div class="entry-card" class:bundle-entry={item.label === '5/10/15 Bundle'}>
+							<div>
+								<div class="entry-date">{formatDate(when.date)}</div>
+								<div class="entry-time">{when.time} ET · {item.label}</div>
 							</div>
+							<div class="entry-amount">{item.amount}</div>
 						</div>
 					{/each}
 				</div>
 			{:else}
 				<p class="no-entries">No entries yet.</p>
 			{/if}
-		</div>
-		
-		<div class="actions">
-			<a href="/" class="btn btn-secondary">Back to Leaderboard</a>
-		</div>
+			{#if filteredRecent.length > PREVIEW_COUNT}
+				<button type="button" class="show-more" onclick={() => (showAllEntries = !showAllEntries)}>
+					{showAllEntries ? 'Show fewer entries' : `Show all ${filteredRecent.length} entries`}
+				</button>
+			{/if}
+		</section>
 	{/if}
 </div>
 
 <style>
 	.container {
-		max-width: 900px;
+		max-width: 760px;
 		margin: 0 auto;
-		padding: 1rem;
-	}
-	
-	h1 {
-		text-align: center;
-		font-size: 2rem;
-		margin-bottom: 0.5rem;
-		color: #002868;
-		font-weight: 700;
-		text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.1);
-	}
-	
-	.sport {
-		text-align: center;
-		color: #B22234;
-		margin-bottom: 1rem;
-		font-weight: 500;
-		font-size: 0.875rem;
-	}
-	
-	.year-selector {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		gap: 0.5rem;
-		margin-bottom: 1.5rem;
-	}
-	
-	.year-selector label {
-		font-weight: 500;
-		color: #002868;
-	}
-	
-	.year-selector select {
-		padding: 0.5rem 1rem;
-		font-size: 1rem;
-		border: 2px solid #002868;
-		border-radius: 0.5rem;
-		background: white;
-		color: #002868;
-		cursor: pointer;
-	}
-	
-	.year-selector select:focus {
-		outline: none;
-		box-shadow: 0 0 0 3px rgba(0, 40, 104, 0.1);
-	}
-	
-	.stats {
-		display: grid;
-		grid-template-columns: 1fr;
-		gap: 1rem;
-		margin-bottom: 1.5rem;
-	}
-	
-	.stat-card {
-		background: white;
-		padding: 1.5rem;
-		border-radius: 0.5rem;
-		box-shadow: 0 2px 8px rgba(0, 40, 104, 0.1);
-		border: 1px solid #e0e8f5;
-		text-align: center;
-	}
-	
-	.stat-label {
-		font-size: 0.875rem;
-		color: #B22234;
-		margin-bottom: 0.5rem;
-		font-weight: 500;
-	}
-	
-	.estimate-list {
-		display: flex;
-		flex-direction: column;
-		gap: 0.85rem;
-		text-align: left;
+		padding: 0.75rem 0.7rem 1.5rem;
 	}
 
-	.estimate-row {
+	.topbar {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		gap: 0.75rem;
+		margin-bottom: 0.7rem;
+	}
+
+	.back-link {
+		color: #002868;
+		font-weight: 700;
+		text-decoration: none;
+	}
+
+	.year-select {
+		display: flex;
+		align-items: center;
+		gap: 0.4rem;
+		color: #002868;
+		font-weight: 600;
+		font-size: 0.85rem;
+	}
+
+	.year-select select {
+		min-height: 36px;
+		border: 1px solid #c5d0e6;
+		border-radius: 0.45rem;
+		padding: 0.25rem 0.45rem;
+		font-size: 16px;
+	}
+
+	.panel {
+		background: white;
+		border: 2px solid #002868;
+		border-radius: 0.55rem;
+		padding: 0.75rem 0.8rem;
+		margin-bottom: 0.75rem;
+	}
+
+	.entry-card {
 		display: flex;
 		justify-content: space-between;
 		align-items: baseline;
-		gap: 1.25rem;
-		font-size: 0.95rem;
-		color: #002868;
+		gap: 0.6rem;
 	}
 
-	.estimate-row span:first-child {
-		color: #666;
+	h1 {
+		font-size: 1.35rem;
+		color: #002868;
+		margin: 0;
 	}
 
-	.estimate-row span:last-child {
-		font-weight: 600;
-		white-space: nowrap;
-	}
-
-	.stat-detail {
-		margin-top: 0.35rem;
-		font-size: 0.95rem;
-		font-weight: 600;
-		color: #002868;
-	}
-
-	.stat-value {
-		font-size: 1.5rem;
-		font-weight: 700;
-		color: #002868;
-		margin-bottom: 1rem;
-	}
-	
-	.progress-bar-large {
-		position: relative;
-		width: 100%;
-		height: 32px;
-		background-color: #e0e8f5;
-		border-radius: 16px;
-		overflow: hidden;
-		border: 1px solid #002868;
-	}
-	
-	.progress-fill-large {
-		height: 100%;
-		background: linear-gradient(90deg, #B22234 0%, #ff4444 100%);
-		transition: width 0.3s ease;
-	}
-	
-	.progress-text-large {
-		position: absolute;
-		top: 50%;
-		left: 50%;
-		transform: translate(-50%, -50%);
-		font-size: 0.875rem;
-		font-weight: 600;
-		color: #333;
-		z-index: 1;
-	}
-	
-	.chart-section {
-		background: white;
-		padding: 1.5rem;
-		border-radius: 0.5rem;
-		box-shadow: 0 4px 12px rgba(0, 40, 104, 0.2);
-		margin-bottom: 1.5rem;
-		border: 2px solid #002868;
-	}
-	
-	.chart-container {
-		overflow-x: auto;
-		overflow-y: visible;
-		padding: 1rem 0;
-	}
-	
-	.chart-wrapper {
-		display: flex;
-		gap: 0;
-		align-items: flex-end;
-		overflow: visible;
-		min-height: 300px;
-	}
-	
-	.y-axis {
-		position: relative;
-		height: 300px;
-		padding-bottom: 2rem;
-		flex-shrink: 0;
-		width: 1.5rem;
-	}
-	
-	.y-axis-tick {
-		position: absolute;
-		display: flex;
-		align-items: center;
-		transform: translateY(50%);
-	}
-	
-	.y-axis-tick::after {
-		content: '';
-		position: absolute;
-		left: 100%;
-		width: 0.5rem;
-		height: 1px;
-		background-color: #e0e8f5;
-		margin-left: 0.5rem;
-	}
-	
-	.y-axis-label {
-		font-size: 0.75rem;
-		color: #002868;
-		font-weight: 500;
-		white-space: nowrap;
-	}
-	
-	.chart {
-		flex: 1;
-		display: flex;
-		align-items: flex-end;
-		justify-content: space-around;
-		gap: 0.25rem;
-		height: 300px;
-		padding: 0 0.25rem;
-		position: relative;
-		overflow: visible;
-	}
-	
-	.bar-wrapper {
-		flex: 1;
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		justify-content: flex-end;
-		height: 300px;
-		min-width: 0;
-		max-width: 2.5rem;
-		position: relative;
-		overflow: visible;
-	}
-	
-	.bar {
-		width: 100%;
-		min-height: 4px;
-		background: linear-gradient(180deg, #B22234 0%, #ff4444 100%);
-		border-radius: 4px 4px 0 0;
-		transition: all 0.3s ease;
-		cursor: pointer;
-		position: relative;
-		border: 1px solid #002868;
-		border-bottom: none;
-	}
-	
-	.bar-value {
-		position: absolute;
-		bottom: 100%;
-		left: 50%;
-		transform: translateX(-50%);
-		margin-bottom: 0.25rem;
-		font-size: 0.625rem;
-		font-weight: 600;
-		color: #002868;
-		white-space: nowrap;
-		pointer-events: none;
-		text-align: center;
-		line-height: 1.2;
-	}
-	
-	.bar:hover {
-		opacity: 0.8;
-		transform: scaleY(1.05);
-		transform-origin: bottom;
-	}
-	
-	.bar-label {
-		margin-top: 0.5rem;
-		font-size: 0.75rem;
-		font-weight: 600;
-		color: #002868;
-		text-align: center;
-	}
-	
-	.entries-section {
-		background: white;
-		padding: 1rem;
-		border-radius: 0.5rem;
-		box-shadow: 0 4px 12px rgba(0, 40, 104, 0.2);
-		margin-bottom: 1.5rem;
-		border: 2px solid #002868;
-	}
-	
 	h2 {
-		font-size: 1.25rem;
-		margin-bottom: 1rem;
-		color: #002868;
-		font-weight: 700;
-	}
-	
-	.table-container {
-		display: none;
-		overflow-x: auto;
-	}
-	
-	.card-container {
-		display: block;
-	}
-	
-	.entry-card {
-		background: #f9f9f9;
-		border: 1px solid #e0e8f5;
-		border-radius: 0.5rem;
-		padding: 1rem;
-		margin-bottom: 1rem;
-	}
-	
-	.entry-card-header {
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-	}
-	
-	.entry-date-time {
-		flex: 1;
-	}
-	
-	.entry-date {
 		font-size: 1rem;
-		font-weight: 600;
 		color: #002868;
-		margin-bottom: 0.25rem;
+		margin: 0;
 	}
-	
+
 	.entry-time {
-		font-size: 0.875rem;
-		color: #666;
+		color: #5b6b88;
+		font-size: 0.75rem;
 	}
-	
-	.entry-meters {
-		font-size: 1.125rem;
+
+	.filter-row {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.35rem;
+	}
+
+	.filter-pill,
+	.show-more {
+		border: 1px solid #002868;
+		background: white;
+		color: #002868;
+		border-radius: 999px;
+		padding: 0.28rem 0.7rem;
 		font-weight: 600;
+		font-size: 0.78rem;
+		cursor: pointer;
+	}
+
+	.filter-pill.active {
+		background: #002868;
+		color: white;
+	}
+
+	.entry-list {
+		display: grid;
+		gap: 0.55rem;
+		margin-top: 0.65rem;
+	}
+
+	.entry-card {
+		background: #f8fbff;
+		border: 1px solid #e0e8f5;
+		border-radius: 0.45rem;
+		padding: 0.55rem 0.65rem;
+	}
+
+	.entry-date,
+	.entry-amount {
+		font-weight: 700;
 		color: #002868;
 	}
-	
-	table {
-		width: 100%;
-		border-collapse: collapse;
+
+	.entry-amount {
+		text-align: right;
+		max-width: 62%;
 	}
-	
-	thead {
-		background: linear-gradient(90deg, #002868 0%, #1a4a8a 100%);
+
+	.bundle-entry {
+		flex-direction: column;
+		align-items: stretch;
+		gap: 0.2rem;
 	}
-	
-	th {
-		padding: 0.75rem;
+
+	.bundle-entry .entry-amount {
+		max-width: none;
 		text-align: left;
-		font-weight: 600;
-		color: #ffffff;
-		border-bottom: 2px solid #B22234;
+		font-size: 0.92rem;
+		line-height: 1.35;
 	}
-	
-	td {
-		padding: 0.75rem;
-		border-bottom: 1px solid #e0e8f5;
+
+	.show-more {
+		width: 100%;
+		margin-top: 0.6rem;
+		border-radius: 0.45rem;
 	}
-	
-	tbody tr:hover {
-		background-color: #f0f4ff;
-	}
-	
+
 	.no-entries {
 		text-align: center;
 		color: #002868;
-		padding: 2rem;
+		padding: 0.8rem 0;
 	}
-	
-	.actions {
-		display: flex;
-		gap: 1rem;
-		justify-content: center;
-	}
-	
-	.btn {
-		padding: 0.75rem 1.5rem;
-		font-size: 1rem;
-		border: none;
-		border-radius: 0.5rem;
-		cursor: pointer;
-		transition: all 0.2s;
-		text-decoration: none;
+
+	.btn-secondary {
 		display: inline-block;
+		padding: 0.6rem 1rem;
+		background: #B22234;
+		color: white;
+		border-radius: 0.45rem;
+		text-decoration: none;
 		font-weight: 600;
 	}
-	
-	.btn-secondary {
-		background: linear-gradient(135deg, #B22234 0%, #d32f2f 100%);
-		color: white;
-		border: 2px solid #002868;
-	}
-	
-	.btn-secondary:hover {
-		background: linear-gradient(135deg, #d32f2f 0%, #B22234 100%);
-		box-shadow: 0 4px 8px rgba(178, 34, 52, 0.3);
-		transform: translateY(-1px);
-	}
-	
-	@media (min-width: 768px) {
-		.container {
-			padding: 2rem;
-		}
-		
-		h1 {
-			font-size: 2.5rem;
-		}
-		
-		.sport {
-			font-size: 1rem;
-			margin-bottom: 2rem;
-		}
-		
-		.stats {
-			grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-			gap: 1.5rem;
-			margin-bottom: 2rem;
-		}
-		
-		.chart-section {
-			padding: 2rem;
-			margin-bottom: 2rem;
-		}
-		
-		.chart-wrapper {
-			gap: 0;
-			min-height: 350px;
-		}
-		
-		.y-axis {
-			height: 350px;
-		}
-		
-		.y-axis-label {
-			font-size: 0.875rem;
-		}
-		
-		.chart {
-			height: 350px;
-			gap: 0.5rem;
-			padding: 0 0.5rem;
-		}
-		
-		.bar-wrapper {
-			height: 350px;
-			min-width: 0;
-			max-width: 3rem;
-		}
-		
-		.bar-value {
-			font-size: 0.75rem;
-		}
-		
-		.bar-label {
-			font-size: 0.875rem;
-		}
-		
-		.entries-section {
-			padding: 2rem;
-			margin-bottom: 2rem;
-		}
-		
-		h2 {
-			font-size: 1.5rem;
-			margin-bottom: 1.5rem;
-		}
-		
-		.table-container {
-			display: block;
-		}
-		
-		.card-container {
-			display: none;
-		}
-	}
-	
-	/* Dark mode styles */
-	:global([data-theme='dark']) h1 {
-		color: #e0e8f5;
-	}
-	
-	:global([data-theme='dark']) .sport {
-		color: #ff6b6b;
-	}
-	
-	:global([data-theme='dark']) .year-selector label {
-		color: #e0e8f5;
-	}
-	
-	:global([data-theme='dark']) .year-selector select {
-		background-color: #2a3a5a;
-		border-color: #4a5d8a;
-		color: #e0e8f5;
-	}
-	
-	:global([data-theme='dark']) .year-selector select:focus {
-		box-shadow: 0 0 0 3px rgba(74, 93, 138, 0.3);
-	}
-	
-	:global([data-theme='dark']) .stat-card {
-		background: #1e2749;
-		border-color: #4a5d8a;
-	}
-	
-	:global([data-theme='dark']) .stat-label {
-		color: #ff6b6b;
-	}
-	
-	:global([data-theme='dark']) .estimate-row,
-	:global([data-theme='dark']) .estimate-row span:last-child {
-		color: #e0e8f5;
-	}
 
-	:global([data-theme='dark']) .estimate-row span:first-child {
-		color: #a8b8d8;
-	}
-
-	:global([data-theme='dark']) .stat-detail {
-		color: #e0e8f5;
-	}
-
-	:global([data-theme='dark']) .stat-value {
-		color: #e0e8f5;
-	}
-	
-	:global([data-theme='dark']) .progress-bar-large {
-		background-color: #2a3a5a;
-		border-color: #4a5d8a;
-	}
-	
-	:global([data-theme='dark']) .progress-text-large {
-		color: #ffffff;
-	}
-	
-	:global([data-theme='dark']) .entries-section {
-		background: #1e2749;
-		border-color: #4a5d8a;
-	}
-	
-	:global([data-theme='dark']) h2 {
-		color: #e0e8f5;
-	}
-	
-	:global([data-theme='dark']) td {
-		border-bottom-color: #2a3a5a;
-		color: #e0e8f5;
-	}
-	
-	:global([data-theme='dark']) tbody tr:hover {
-		background-color: #2a3a5a;
-	}
-	
-	:global([data-theme='dark']) .no-entries {
-		color: #a0b4d0;
-	}
-	
+	:global([data-theme='dark']) .panel,
 	:global([data-theme='dark']) .entry-card {
+		background: #1e2749;
+		border-color: #4a5d8a;
+	}
+
+	:global([data-theme='dark']) h1,
+	:global([data-theme='dark']) h2,
+	:global([data-theme='dark']) .back-link,
+	:global([data-theme='dark']) .entry-date,
+	:global([data-theme='dark']) .entry-amount,
+	:global([data-theme='dark']) .year-select,
+	:global([data-theme='dark']) .no-entries {
+		color: #e0e8f5;
+	}
+
+	:global([data-theme='dark']) .filter-pill,
+	:global([data-theme='dark']) .show-more,
+	:global([data-theme='dark']) .year-select select {
 		background: #2a3a5a;
 		border-color: #4a5d8a;
-	}
-	
-	:global([data-theme='dark']) .entry-date {
 		color: #e0e8f5;
 	}
-	
-	:global([data-theme='dark']) .entry-time {
-		color: #a0b4d0;
-	}
-	
-	:global([data-theme='dark']) .entry-meters {
-		color: #e0e8f5;
-	}
-	
-	:global([data-theme='dark']) .chart-section {
-		background: #1e2749;
-		border-color: #4a5d8a;
-	}
-	
-	:global([data-theme='dark']) .bar-value {
-		color: #e0e8f5;
-	}
-	
-	:global([data-theme='dark']) .bar {
-		border-color: #4a5d8a;
-	}
-	
-	:global([data-theme='dark']) .bar-label {
-		color: #e0e8f5;
-	}
-	
-	:global([data-theme='dark']) .y-axis-tick::after {
-		background-color: #2a3a5a;
-	}
-	
-	:global([data-theme='dark']) .y-axis-label {
-		color: #e0e8f5;
+
+	:global([data-theme='dark']) .filter-pill.active {
+		background: #4a6cb3;
 	}
 </style>
-

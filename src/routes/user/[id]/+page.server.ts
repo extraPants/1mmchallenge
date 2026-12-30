@@ -1,65 +1,63 @@
 import type { PageServerLoad } from './$types';
 import db from '$lib/db';
 import { getEasternDate } from '$lib/timezone';
-import { GOAL_METERS, addIsoDays, estimateCompletion, goalReachedOn, yearPace } from '$lib/goal';
+import { getUserId } from '$lib/auth';
+import { canViewUser, getViewer, type VisibleUser } from '$lib/access';
+import { loadAthleteInsights } from '$lib/dashboard';
+import { availableYearsForUser, getBodyweightEntries } from '$lib/queries';
+
+const empty = (selectedYear: number) => ({
+	user: null,
+	entries: [],
+	bodyweightEntries: [],
+	pacing: null,
+	bodyweightPacing: [],
+	selectedYear,
+	availableYears: [] as number[],
+	groupName: null as string | null,
+	cohortLabel: 'Public',
+	hasBodyweightComparison: false,
+	meterComparisons: null,
+	repComparisons: null,
+	meterMonthly: [],
+	meterWeekly: [],
+	repMonthly: [],
+	repWeekly: [],
+	neededLabel: '—',
+	paceLabel: '—'
+});
 
 export const load: PageServerLoad = async (event) => {
 	const userId = event.params.id;
 	const yearParam = event.url.searchParams.get('year');
-	const selectedYear = yearParam ? parseInt(yearParam, 10) : new Date().getFullYear();
-	
+	const today = getEasternDate();
+	const selectedYear = yearParam ? parseInt(yearParam, 10) : Number(today.slice(0, 4));
+
 	if (!userId) {
-		return {
-			user: null,
-			entries: [],
-			totalMeters: 0,
-			percentage: 0,
-			barPercent: 0,
-			dailyAverage: 0,
-			finishedOn: null,
-			estimatedCompletion: null,
-			paces: { year: 0, week: 0, month: 0 },
-			estimates: { year: null, week: null, month: null },
-			selectedYear,
-			availableYears: []
-		};
+		return empty(selectedYear);
 	}
 
-	const user = db.prepare('SELECT id, name, sport FROM users WHERE id = ?').get(userId) as
-		| {
-				id: string;
-				name: string;
-				sport: string;
-		  }
-		| undefined;
+	const user = db
+		.prepare(
+			'SELECT id, name, sport, group_id, show_on_public_leaderboard FROM users WHERE id = ?'
+		)
+		.get(userId) as VisibleUser | undefined;
 
 	if (!user) {
-		return {
-			user: null,
-			entries: [],
-			totalMeters: 0,
-			percentage: 0,
-			barPercent: 0,
-			dailyAverage: 0,
-			finishedOn: null,
-			estimatedCompletion: null,
-			paces: { year: 0, week: 0, month: 0 },
-			estimates: { year: null, week: null, month: null },
-			selectedYear,
-			availableYears: []
-		};
+		return empty(selectedYear);
 	}
 
-	// Get available years from entries
-	const yearRows = db
-		.prepare(
-			"SELECT DISTINCT strftime('%Y', entry_date) as year FROM progress_entries WHERE user_id = ? ORDER BY year DESC"
-		)
-		.all(userId) as Array<{ year: string }>;
-	
-	const availableYears = yearRows.map((row) => parseInt(row.year, 10));
+	const viewer = getViewer(await getUserId(event));
+	if (!canViewUser(viewer, user)) {
+		return empty(selectedYear);
+	}
 
-	// Get progress entries for selected year
+	const availableYears = availableYearsForUser(userId);
+	if (!availableYears.includes(selectedYear)) {
+		availableYears.unshift(selectedYear);
+	}
+	availableYears.sort((a, b) => b - a);
+
 	const entries = db
 		.prepare(
 			"SELECT * FROM progress_entries WHERE user_id = ? AND strftime('%Y', entry_date) = ? ORDER BY entry_timestamp DESC, created_at DESC"
@@ -74,59 +72,32 @@ export const load: PageServerLoad = async (event) => {
 		created_at: string;
 	}>;
 
-	// Calculate total progress for selected year
-	const progress = db
-		.prepare("SELECT SUM(meters) as total FROM progress_entries WHERE user_id = ? AND strftime('%Y', entry_date) = ?")
-		.get(userId, String(selectedYear)) as { total: number | null };
-
-	const totalMeters = progress.total || 0;
-	const percentage = (totalMeters / GOAL_METERS) * 100;
-
-	const ordered = db
-		.prepare(
-			`SELECT entry_date, meters FROM progress_entries
-			 WHERE user_id = ? AND strftime('%Y', entry_date) = ?
-			 ORDER BY entry_date ASC, entry_timestamp ASC, id ASC`
-		)
-		.all(userId, String(selectedYear)) as Array<{ entry_date: string; meters: number }>;
-
-	const dailyAverage =
-		ordered.length > 0
-			? yearPace(totalMeters, ordered[0].entry_date, ordered[ordered.length - 1].entry_date)
-			: 0;
-	const finishedOn = goalReachedOn(ordered);
-	const today = getEasternDate();
-	const currentYear = Number(today.slice(0, 4));
-	const windowEnd = selectedYear === currentYear ? today : `${selectedYear}-12-31`;
-	const windowTotal = (start: string) =>
-		ordered
-			.filter((entry) => entry.entry_date >= start && entry.entry_date <= windowEnd)
-			.reduce((sum, entry) => sum + entry.meters, 0);
-	const weekPace = windowTotal(addIsoDays(windowEnd, -6)) / 7;
-	const monthPace = windowTotal(addIsoDays(windowEnd, -29)) / 30;
-	const canEstimate = !finishedOn && selectedYear === currentYear;
+	const insights = loadAthleteInsights(user, selectedYear, today);
+	const bodyweightEntries = getBodyweightEntries(userId, { year: selectedYear });
 
 	return {
-		user,
+		user: {
+			id: user.id,
+			name: user.name,
+			sport: user.sport,
+			groupName: insights.groupName
+		},
 		entries,
-		totalMeters,
-		percentage,
-		barPercent: Math.min(100, percentage),
-		dailyAverage: Math.round(dailyAverage),
-		finishedOn,
-		estimatedCompletion: canEstimate ? estimateCompletion(totalMeters, dailyAverage, today) : null,
-		paces: {
-			year: Math.round(dailyAverage),
-			week: Math.round(weekPace),
-			month: Math.round(monthPace)
-		},
-		estimates: {
-			year: canEstimate ? estimateCompletion(totalMeters, dailyAverage, today) : null,
-			week: canEstimate ? estimateCompletion(totalMeters, weekPace, today) : null,
-			month: canEstimate ? estimateCompletion(totalMeters, monthPace, today) : null
-		},
+		bodyweightEntries,
+		pacing: insights.pacing,
+		bodyweightPacing: insights.bodyweightPacing,
 		selectedYear,
-		availableYears
+		availableYears,
+		groupName: insights.groupName,
+		cohortLabel: insights.cohortLabel,
+		hasBodyweightComparison: insights.hasBodyweightComparison,
+		meterComparisons: insights.meterComparisons,
+		repComparisons: insights.repComparisons,
+		meterMonthly: insights.meterMonthly,
+		meterWeekly: insights.meterWeekly,
+		repMonthly: insights.repMonthly,
+		repWeekly: insights.repWeekly,
+		neededLabel: insights.neededLabel,
+		paceLabel: insights.paceLabel
 	};
 };
-

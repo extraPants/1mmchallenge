@@ -5,6 +5,9 @@ import { lucia } from '$lib/lucia';
 import db from '$lib/db';
 import { generateId } from 'lucia';
 import { normalizeEmail } from '$lib/email';
+import { bootstrapAdmins, grantAdminIfListed } from '$lib/admin';
+import { createPendingGoogleLink, GOOGLE_LINK_COOKIE } from '$lib/google-link';
+import { dev } from '$app/environment';
 
 export const GET: RequestHandler = async (event) => {
 	const code = event.url.searchParams.get('code');
@@ -75,6 +78,7 @@ export const GET: RequestHandler = async (event) => {
 						email: string;
 						sport: string;
 						google_id: string | null;
+						password_hash: string | null;
 				  }
 				| undefined;
 
@@ -82,15 +86,31 @@ export const GET: RequestHandler = async (event) => {
 				if (existingByEmail.google_id && existingByEmail.google_id !== googleUser.sub) {
 					throw redirect(302, '/login?error=google');
 				}
-				db.prepare('UPDATE users SET google_id = ? WHERE id = ?').run(googleUser.sub, existingByEmail.id);
-				userId = existingByEmail.id;
+				if (existingByEmail.google_id === googleUser.sub) {
+					userId = existingByEmail.id;
+				} else if (existingByEmail.password_hash) {
+					const pendingId = createPendingGoogleLink(existingByEmail.id, googleUser.sub, email);
+					event.cookies.set(GOOGLE_LINK_COOKIE, pendingId, {
+						path: '/',
+						httpOnly: true,
+						sameSite: 'lax',
+						secure: !dev,
+						maxAge: 60 * 10
+					});
+					throw redirect(302, '/login/google/link');
+				} else {
+					throw redirect(302, '/login?error=google');
+				}
 			} else {
 				userId = generateId(15);
 				db.prepare(
-					'INSERT INTO users (id, name, email, sport, google_id) VALUES (?, ?, ?, ?, ?)'
+					'INSERT INTO users (id, name, email, sport, google_id, is_admin, group_id, show_on_public_leaderboard) VALUES (?, ?, ?, ?, ?, 0, NULL, 0)'
 				).run(userId, googleUser.name || email, email, 'Other', googleUser.sub);
 			}
 		}
+
+		grantAdminIfListed(email);
+		bootstrapAdmins();
 
 		const session = await lucia.createSession(userId, {});
 		const sessionCookie = lucia.createSessionCookie(session.id);
