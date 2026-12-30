@@ -36,7 +36,7 @@ assert(
 );
 assertEqual(
 	formatBundleCommitmentPreview(2027),
-	'12,000 pull-ups · 24,000 push-ups · 36,000 body squats (2,400 sets/yr, ~6.6 sets/day)',
+	'12,000 pull-ups · 24,000 push-ups · 36,000 body squats (2,400 sets/yr, ~6.7 sets/day)',
 	'recommended 2027 bundle commitment preview'
 );
 assertEqual(

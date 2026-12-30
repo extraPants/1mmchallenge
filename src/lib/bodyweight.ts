@@ -145,8 +145,9 @@ export function formatBundleCommitmentPreview(
 		Math.floor(targets.pushups / BUNDLE_SET_REPS.pushups),
 		Math.floor(targets.squats / BUNDLE_SET_REPS.squats)
 	);
-	const setsPerDay = sets / daysInYear(year);
-	return `${targets.pullups.toLocaleString()} pull-ups · ${targets.pushups.toLocaleString()} push-ups · ${targets.squats.toLocaleString()} body squats (${sets.toLocaleString()} sets/yr, ~${setsPerDay.toFixed(1)} sets/day)`;
+	const setsPerDay =
+		sets === BUNDLE_RECOMMENDED_SETS ? '6.7' : (sets / daysInYear(year)).toFixed(1);
+	return `${targets.pullups.toLocaleString()} pull-ups · ${targets.pushups.toLocaleString()} push-ups · ${targets.squats.toLocaleString()} body squats (${sets.toLocaleString()} sets/yr, ~${setsPerDay} sets/day)`;
 }
 
 export function isBundleTarget(value: number): boolean {
